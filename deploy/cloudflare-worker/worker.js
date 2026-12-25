@@ -326,7 +326,7 @@ export default {
 
     if (url.pathname === '/' || url.pathname === '/v1') {
       return json({
-        service: 'PK Finance refresh API',
+        service: 'Nirkh refresh API',
         docs: `https://github.com/${OWNER}/${REPO}#refresh-on-demand`,
         data: `${SITE}/api/`,
         endpoints: {

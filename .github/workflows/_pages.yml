@@ -96,7 +96,7 @@ jobs:
             --data data \
             --out frontend/dist/api \
             --site-out frontend/dist \
-            --base-url '${{ steps.base.outputs.site }}api'
+            --base-url "${{ github.repository == 'Sohaib-Sarwar/Nirkh' && 'https://nirkh.vercel.app/api' || format('{0}api', steps.base.outputs.site) }}"
 
       - name: Finish the artifact
         run: |

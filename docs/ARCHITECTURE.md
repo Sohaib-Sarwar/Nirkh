@@ -54,7 +54,7 @@ GET /api/psx/stocks/gainers?limit=50   →   /api/psx/stocks/gainers.json
 
 Response bodies keep the same envelope, so a consumer written against either
 works against the other. The live service still exists for anyone who wants
-server-side filtering; see the README.
+server-side filtering; see [REFERENCE.md](REFERENCE.md).
 
 ---
 

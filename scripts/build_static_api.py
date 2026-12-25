@@ -995,7 +995,7 @@ def main() -> int:
     })
 
     writer.write("index.json", {
-        "service": "PK Finance Unified Service",
+        "service": "Nirkh",
         "description": "Pakistan Stock Exchange and MUFAP mutual fund data, refreshed "
                        "on a schedule by GitHub Actions and served as static JSON from "
                        "GitHub Pages.",

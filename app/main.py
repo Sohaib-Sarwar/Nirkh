@@ -114,7 +114,7 @@ def create_app(domains: Iterable[str] = ("psx", "mufap"), *,
         logger.info("service_stopped")
 
     app = FastAPI(
-        title=title or "PK Finance Service",
+        title=title or "Nirkh",
         description=_description(domains),
         version=VERSION,
         lifespan=lifespan,
@@ -186,7 +186,7 @@ def _description(domains: tuple[str, ...]) -> str:
 # Default app: both domains plus the dashboard. The split branches override this.
 app = create_app(
     domains=("psx", "mufap"),
-    title="PK Finance Unified Service",
+    title="Nirkh",
     static_dir=Path(__file__).resolve().parent.parent / "static",
 )
 

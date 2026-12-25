@@ -39,7 +39,7 @@ os.environ.setdefault("SNAPSHOT_STORE", "redis")
 # Vercel serves the dashboard as static output, so the API does not mount it.
 os.environ.setdefault("SERVE_STATIC", "false")
 
-app = create_app(("psx", "mufap"), title="PK Finance Unified Service")
+app = create_app(("psx", "mufap"), title="Nirkh")
 
 
 @app.get("/api/cron/refresh", include_in_schema=False)
