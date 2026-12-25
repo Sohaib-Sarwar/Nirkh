@@ -1,385 +1,194 @@
 import { useMemo, useState } from 'react'
-import {
-  IconApi,
-  IconBook,
-  IconCaretRight,
-  IconClock,
-  IconExternal,
-  IconInfo,
-  IconRecords,
-  IconRun,
-  IconServer,
-  IconShield,
-  IconSource,
-  IconTerminal,
-} from '../lib/icons'
-import { Code, Copy, Failed, Loading, Note, Panel, Segmented } from '../components/ui'
-import { API_BASE, IS_LIVE, REPO_URL, absoluteUrl } from '../lib/client'
+import { IconCaretDown } from '../lib/icons'
+import { Code, Copy, Failed, Loading, PageHead, Section, Segmented } from '../components/ui'
+import { REPO_URL, absoluteUrl } from '../lib/client'
 import { useData } from '../lib/hooks'
 import { int, moment } from '../lib/format'
 
+const NAMES = ['catalog']
 const LANGUAGES = [
   { id: 'curl', label: 'curl' },
   { id: 'js', label: 'JavaScript' },
   { id: 'python', label: 'Python' },
-  { id: 'pandas', label: 'pandas' },
+]
+const GROUPS = [
+  { title: 'Stocks', test: (path) => path.startsWith('psx/stocks') || path.startsWith('psx/sectors') },
+  { title: 'Indices and session', test: (path) => path.startsWith('psx/') },
+  { title: 'Funds', test: (path) => path.startsWith('mufap/') },
+  { title: 'Service', test: () => true },
 ]
 
-/** `{period}` is a real placeholder in the catalog; a link needs a real value. */
-const concrete = (path) => path.replace('{period}', 'ytd')
+/** The catalog writes `{symbol}`; a request needs a real value. */
+const EXAMPLES = { '{period}': 'ytd', '{symbol}': 'ogdc', '{name}': 'kse100' }
+const concrete = (path) => path.replace(/\{\w+\}/g, (key) => EXAMPLES[key] ?? key)
 
 export default function ApiDocs({ nonce }) {
-  const state = useData(['catalog'], nonce)
+  const state = useData(NAMES, nonce)
   const [language, setLanguage] = useState('curl')
-
   const catalog = state.status === 'ready' ? state.bodies[0] : null
-  const base = useMemo(() => (catalog?.base_url || absoluteUrl('')).replace(/\/$/, ''), [catalog])
+  const base = absoluteUrl('')
+
+  const groups = useMemo(() => {
+    const left = [...(catalog?.endpoints || [])]
+    return GROUPS.map((group) => {
+      const rows = left.filter((endpoint) => group.test(endpoint.path))
+      rows.forEach((row) => left.splice(left.indexOf(row), 1))
+      return { ...group, rows }
+    }).filter((group) => group.rows.length)
+  }, [catalog])
 
   if (state.status === 'loading') return <Loading rows={8} />
   if (state.status === 'error') return <Failed error={state.error} />
 
   const samples = {
-    curl: `# Every endpoint is a GET with no authentication.
-curl -s ${base}/psx/stocks/gainers.json | jq '.data[0]'
+    curl: `curl -s ${base}/psx/stocks/ogdc.json
+curl -s ${base}/mufap/funds/top/ytd.json`,
+    js: `const response = await fetch('${base}/psx/stocks.json')
+const { data, freshness } = await response.json()
 
-# The freshness envelope travels with the data, never separately.
-curl -s ${base}/mufap/funds.json | jq '.freshness'`,
-
-    js: `const base = '${base}'
-
-const response = await fetch(\`\${base}/psx/stocks.json\`)
-const body = await response.json()
-
-// Age is measured when the file is written and cannot tick on a static host,
-// so work it out from fetched_at instead.
-const ageSeconds = (Date.now() - Date.parse(body.freshness.fetched_at)) / 1000
-const isStale = ageSeconds > body.freshness.stale_after_seconds
-
-const movers = body.data
-  .filter((row) => row.traded && row.change_pct > 3)
+const risers = data
+  .filter((row) => row.has_quote && row.change_pct > 3)
   .sort((a, b) => b.change_pct - a.change_pct)
 
-console.log(body.freshness.data_as_of, isStale, movers.length)`,
+console.log(freshness.data_as_of, risers.length)`,
+    python: `import json, urllib.request
 
-    python: `import urllib.request, json
-
-BASE = "${base}"
-
-with urllib.request.urlopen(f"{BASE}/mufap/funds.json") as response:
+with urllib.request.urlopen("${base}/mufap/funds.json") as response:
     body = json.load(response)
 
-print(body["freshness"]["state"], body["freshness"]["data_as_of"])
+funds = [f for f in body["data"] if f["category"] == "Money Market"]
+funds.sort(key=lambda f: f["returns"]["ytd"] or 0, reverse=True)
 
-money_market = [
-    fund for fund in body["data"]
-    if fund["category"] == "Money Market" and fund["returns"]["ytd"] is not None
-]
-money_market.sort(key=lambda fund: fund["returns"]["ytd"], reverse=True)
-
-for fund in money_market[:5]:
-    print(f'{fund["returns"]["ytd"]:6.2f}%  {fund["fund_name"]}')`,
-
-    pandas: `import pandas as pd
-
-BASE = "${base}"
-
-stocks = pd.json_normalize(pd.read_json(f"{BASE}/psx/stocks.json")["data"])
-traded = stocks[stocks["traded"]]
-
-print(traded.nlargest(10, "volume")[["symbol", "name", "current", "change_pct", "volume"]])
-
-funds = pd.json_normalize(pd.read_json(f"{BASE}/mufap/funds.json")["data"])
-print(funds.groupby("category")["returns.ytd"].mean().sort_values(ascending=False))`,
+for fund in funds[:5]:
+    print(fund["returns"]["ytd"], fund["fund_name"])`,
   }
-
-  const endpoints = catalog?.endpoints || []
-  const schedules = catalog?.schedules || {}
 
   return (
     <div className="doc">
-      <section className="doc-head">
-        <h2>API reference</h2>
-        <p>
-          {catalog?.description ||
-            'Pakistan Stock Exchange and MUFAP mutual fund data, published as static JSON.'}{' '}
-          Every endpoint below is a plain <code>GET</code>. There is no key to request, no quota to
-          watch and no rate limit — the files sit on a CDN, so a request costs the publisher
-          nothing and costs the upstream exchanges nothing at all.
-        </p>
+      <PageHead title="API">
+        <p className="asof">Version {catalog?.version || '1'}, published {moment(catalog?.published_at)} PKT.</p>
+      </PageHead>
+      <p className="page-line">
+        Every address is a plain GET that returns JSON. There is no key, and any website may call it.
+      </p>
 
-        <div className="url">
-          <span className="verb">GET</span>
-          <code>{base}/…</code>
-          <Copy text={base} label="Copy base" />
-        </div>
+      <div className="address">
+        <code>{base}</code>
+        <Copy text={base} />
+      </div>
 
-        <dl className="kv">
-          <dt>Version</dt>
-          <dd>{catalog?.version || '—'}</dd>
-          <dt>Published</dt>
-          <dd>{moment(catalog?.published_at)}</dd>
-          <dt>Records</dt>
-          <dd>
-            {Object.entries(catalog?.datasets || {})
-              .map(([name, count]) => `${int(count)} ${name.split('.')[1]}`)
-              .join(' · ') || '—'}
-          </dd>
-          <dt>Transport</dt>
-          <dd>{catalog?.transport || 'Static JSON over HTTPS.'}</dd>
-          <dt>Mode</dt>
-          <dd>
-            {IS_LIVE
-              ? `Live FastAPI service at ${API_BASE}`
-              : 'Static files published by GitHub Actions to GitHub Pages'}
-          </dd>
-        </dl>
-      </section>
-
-      <Panel
-        icon={IconTerminal}
-        title="Quickstart"
-        sub="Four ways to pull the same data"
-        end={
-          <Segmented options={LANGUAGES} value={language} onChange={setLanguage} label="Language" />
-        }
+      <Section
+        title="Start here"
+        end={<Segmented options={LANGUAGES} value={language} onChange={setLanguage} label="Language" />}
       >
         <Code code={samples[language]} />
-      </Panel>
+      </Section>
 
-      <Panel icon={IconClock} title="Publication schedule" sub="When each dataset is refreshed">
-        <div className="table-wrap" style={{ maxHeight: 'none' }}>
-          <table className="fields">
-            <thead>
-              <tr>
-                <th>Dataset</th>
-                <th>Cadence</th>
-                <th className="hide-sm">Cron (UTC)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(schedules).map(([name, spec]) => (
-                <tr key={name}>
-                  <td>{name}</td>
-                  <td>{spec.human}</td>
-                  <td className="hide-sm">
-                    <code>{spec.cron}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div style={{ marginTop: 14, display: 'grid', gap: 10 }}>
-          <Note icon={IconInfo}>
-            <strong>Why so infrequent?</strong> PSX publishes one closing board per trading day and
-            MUFAP strikes NAV once per business day. Polling either of them faster cannot make the
-            number newer — it only puts load on someone else's server. The MUFAP sweep additionally
-            stops itself once the published validity date advances, so a normal evening costs one
-            or two requests rather than seven.
-          </Note>
-          <Note icon={IconClock} variant="warn">
-            <strong>Scheduled runs can drift.</strong> GitHub queues cron-triggered workflows during
-            busy periods, so a run may land several minutes late — and a public repository with no
-            activity for 60 days has its schedules disabled altogether. Read{' '}
-            <code>freshness.fetched_at</code> rather than assuming the clock.
-          </Note>
-        </div>
-      </Panel>
-
-      <Panel
-        icon={IconShield}
-        title="The freshness contract"
-        sub="Every response carries one of these"
-      >
-        <p style={{ fontSize: 12.5, color: 'var(--ink-2)', marginBottom: 12, maxWidth: '78ch' }}>
-          A consumer should never have to infer staleness from a timestamp. Each response embeds a{' '}
-          <code>freshness</code> object that states plainly whether the data is current, overdue,
-          degraded or missing — and <code>data_as_of</code> is the source's own date, which is not
-          the same thing as when this service fetched it.
-        </p>
-        <table className="fields">
-          <thead>
-            <tr>
-              <th>Field</th>
-              <th>Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(catalog?.freshness_fields || {}).map(([field, description]) => (
-              <tr key={field}>
-                <td>{field}</td>
-                <td>{description}</td>
-              </tr>
+      {groups.map((group) => (
+        <Section key={group.title} title={group.title}>
+          <div className="endpoints">
+            {group.rows.map((endpoint) => (
+              <Endpoint key={endpoint.path} endpoint={endpoint} base={base} schemas={catalog?.schemas || {}} />
             ))}
-          </tbody>
-        </table>
-      </Panel>
+          </div>
+        </Section>
+      ))}
 
-      <Panel
-        icon={IconRecords}
-        title="Endpoints"
-        sub={`${endpoints.length} published paths`}
-        flush
+      <Section
+        title="How old is this price?"
+        sub="Every answer carries a freshness object, so you never have to guess."
       >
-        <div style={{ padding: 14 }}>
-          {endpoints.map((endpoint) => (
-            <Endpoint
-              key={endpoint.path}
-              endpoint={endpoint}
-              base={base}
-              schemas={catalog?.schemas || {}}
-            />
-          ))}
-        </div>
-      </Panel>
-
-      <Panel icon={IconServer} title="Running it yourself" sub="The same code, as a live service">
-        <p style={{ fontSize: 12.5, color: 'var(--ink-2)', maxWidth: '78ch', marginBottom: 12 }}>
-          The static files above are generated from the same pipeline that backs the HTTP service —
-          identical parsers, identical validation gate, identical envelope. Run it as a server when
-          you want query parameters, filtering and pagination handled for you rather than in your
-          own code.
+        <Fields entries={catalog?.freshness_fields} />
+        <p className="doc-text">
+          The files are static, so <code>age_seconds</code> is measured when they are written. To know the age now, compare{' '}
+          <code>fetched_at</code> with your own clock.
         </p>
-        <Code
-          code={`git clone ${REPO_URL}.git
-cd PSX-MUFAP-MicroService
+      </Section>
 
-# One-off scrape into ./data, then build the static API locally
-pip install -r requirements-scrape.txt
-python scripts/scrape.py --domain psx
-python scripts/scrape.py --domain mufap
-python scripts/build_static_api.py --data data --out site/api
-
-# Or the full live service, with OpenAPI docs at /docs
-pip install -r requirements.txt
-uvicorn app.main:app --reload`}
+      <Section title="When it updates">
+        <Fields
+          entries={Object.fromEntries(
+            Object.entries(catalog?.schedules || {}).map(([name, spec]) => [name, spec.human])
+          )}
         />
-        <div style={{ marginTop: 12 }}>
-          <a className="btn" href={REPO_URL} target="_blank" rel="noreferrer noopener">
-            <IconSource aria-hidden="true" />
-            Source on GitHub
-            <IconExternal aria-hidden="true" />
-          </a>
-        </div>
-      </Panel>
-
-      <Panel icon={IconBook} title="Attribution and terms">
-        <p style={{ fontSize: 12.5, color: 'var(--ink-2)', maxWidth: '78ch' }}>
-          Data originates from the Pakistan Stock Exchange (<code>dps.psx.com.pk</code>) and the
-          Mutual Funds Association of Pakistan (<code>mufap.com.pk</code>), fetched within what each
-          site's <code>robots.txt</code> permits. This service reformats and republishes it; it does
-          not own it, does not warrant it, and is not investment advice. Verify anything you intend
-          to trade on against the source.
+        <p className="doc-text">
+          Runs can start a few minutes late. Polling more often will not bring newer prices: each source sets one a day.
         </p>
-      </Panel>
+      </Section>
+
+      <Section title="Terms">
+        <p className="doc-text">
+          The prices belong to the Pakistan Stock Exchange and the Mutual Funds Association of Pakistan. Nirkh reformats
+          and republishes them without warranty. Check anything you mean to trade on against the source. The code is on{' '}
+          <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>, with instructions for running it yourself.
+        </p>
+      </Section>
     </div>
   )
 }
 
+const Fields = ({ entries }) => (
+  <dl className="fields">
+    {Object.entries(entries || {}).map(([field, description]) => (
+      <div key={field}>
+        <dt><code>{field}</code></dt>
+        <dd>{String(description).replace(/`/g, '')}</dd>
+      </div>
+    ))}
+  </dl>
+)
+
 function Endpoint({ endpoint, base, schemas }) {
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState(null)
-  const url = `${base}/${concrete(endpoint.path)}`
+  const path = concrete(endpoint.path)
+  const runnable = !path.includes('{')
+  const url = `${base}/${path}`
   const fields = schemas[endpoint.schema]
 
   const tryIt = async () => {
     setPreview({ status: 'loading' })
     try {
-      const response = await fetch(url, { headers: { Accept: 'application/json' } })
+      const response = await fetch(url)
       if (!response.ok) throw new Error(`The server answered ${response.status}.`)
       const body = await response.json()
-      // Show the envelope in full and only the first row of data: the point is
-      // the shape, and 1,000 rows of it helps nobody.
-      const shaped = Array.isArray(body.data)
-        ? { ...body, data: body.data.slice(0, 1) }
-        : body
+      // The envelope in full and the first row only: the point is the shape.
+      const shaped = Array.isArray(body.data) ? { ...body, data: body.data.slice(0, 1) } : body
       const text = JSON.stringify(shaped, null, 2)
-      setPreview({
-        status: 'ready',
-        text: text.length > 2600 ? `${text.slice(0, 2600)}\n  … truncated` : text,
-        rows: Array.isArray(body.data) ? body.data.length : null,
-      })
+      setPreview({ status: 'ready', text: text.length > 2600 ? `${text.slice(0, 2600)}\n…` : text })
     } catch (error) {
       setPreview({ status: 'error', text: error.message })
     }
   }
 
   return (
-    <article className={open ? 'endpoint is-open' : 'endpoint'}>
-      <button
-        type="button"
-        className="ep-head"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <IconCaretRight className="ep-caret" aria-hidden="true" />
-        <span className="verb">GET</span>
-        <span className="ep-path">/{endpoint.path}</span>
-        <span className="ep-sum">{endpoint.summary}</span>
+    <article className="endpoint">
+      <button type="button" className="ep-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <code>/{endpoint.path}</code>
+        <span>{endpoint.summary}</span>
+        <IconCaretDown aria-hidden="true" />
       </button>
-
       {open && (
         <div className="ep-body">
-          <p>{endpoint.description}</p>
-
-          <div className="url">
-            <code>{url}</code>
-            <Copy text={url} label="Copy" />
-          </div>
-
-          <div className="bar-tools">
-            <button type="button" className="btn btn--sm btn--primary" onClick={tryIt}>
-              <IconRun aria-hidden="true" />
-              Try it
-            </button>
-            <a className="btn btn--sm" href={url} target="_blank" rel="noreferrer noopener">
-              <IconExternal aria-hidden="true" />
-              Open raw
-            </a>
-            {endpoint.records != null && (
-              <span className="muted" style={{ fontSize: 12 }}>
-                {int(endpoint.records)} records
-              </span>
+          <p>{String(endpoint.description || '').replace(/`/g, '')}</p>
+          <div className="actions">
+            {runnable && (
+              <button type="button" className="btn btn--solid" onClick={tryIt}>
+                Show a sample
+              </button>
             )}
+            {runnable && (
+              <a className="btn" href={url} target="_blank" rel="noreferrer">
+                Open
+              </a>
+            )}
+            <Copy text={url} label="Copy address" />
+            {endpoint.records != null && <span className="muted">{int(endpoint.records)} records</span>}
           </div>
-
           {preview?.status === 'loading' && <Loading rows={3} />}
-          {preview?.status === 'error' && (
-            <Note variant="warn">Could not fetch this endpoint. {preview.text}</Note>
-          )}
-          {preview?.status === 'ready' && (
-            <>
-              <p className="muted" style={{ fontSize: 12 }}>
-                <IconApi
-                  aria-hidden="true"
-                  style={{ verticalAlign: '-2px', marginRight: 5, width: 13, height: 13 }}
-                />
-                Response shape
-                {preview.rows != null ? ` — ${int(preview.rows)} rows, first one shown` : ''}
-              </p>
-              <Code code={preview.text} />
-            </>
-          )}
-
-          {fields && (
-            <table className="fields">
-              <thead>
-                <tr>
-                  <th>Field</th>
-                  <th>Description</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(fields).map(([field, description]) => (
-                  <tr key={field}>
-                    <td>{field}</td>
-                    <td>{description}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          {preview?.status === 'error' && <p role="alert">Could not fetch this address. {preview.text}</p>}
+          {preview?.status === 'ready' && <Code code={preview.text} />}
+          {fields && <Fields entries={fields} />}
         </div>
       )}
     </article>

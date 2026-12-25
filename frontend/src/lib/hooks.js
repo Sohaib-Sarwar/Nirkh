@@ -1,53 +1,47 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { loadAll } from './client'
+import { loadAll, loadPath } from './client'
 
-/**
- * Hash routing.
- *
- * GitHub Pages has no rewrite rules, so a path-based route would 404 on a hard
- * refresh. The fragment never reaches the server, which makes it the routing
- * scheme a static host actually supports.
- */
-export function useRoute(fallback = 'overview') {
-  const read = useCallback(() => {
-    const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0]
-    return raw || fallback
-  }, [fallback])
-
-  const [route, setRoute] = useState(read)
-
-  useEffect(() => {
-    const onChange = () => setRoute(read())
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
-  }, [read])
-
-  const navigate = useCallback((next) => {
-    window.location.hash = `#/${next}`
-    window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' })
-  }, [])
-
-  return [route, navigate]
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  const meta = document.querySelector('meta[name=theme-color]')
+  if (meta) meta.content = theme === 'dark' ? '#000000' : '#ffffff'
 }
 
+/**
+ * Light or dark. Follows the device until the visitor chooses, then remembers.
+ * index.html sets the first value before paint; this keeps it in step.
+ */
 export function useTheme() {
-  const [theme, setTheme] = useState(
-    () => document.documentElement.dataset.theme || 'dark'
-  )
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light')
+
+  useEffect(() => {
+    applyTheme(theme)
+  }, [theme])
+
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const follow = () => {
+      let saved = null
+      try {
+        saved = localStorage.getItem('pkf.theme')
+      } catch {
+        // Storage blocked: keep following the device.
+      }
+      if (!saved) setTheme(query.matches ? 'dark' : 'light')
+    }
+    query.addEventListener('change', follow)
+    return () => query.removeEventListener('change', follow)
+  }, [])
 
   const toggle = useCallback(() => {
-    setTheme((current) => {
-      const next = current === 'dark' ? 'light' : 'dark'
-      document.documentElement.dataset.theme = next
-      document.documentElement.style.background = next === 'dark' ? '#000' : '#fff'
-      try {
-        localStorage.setItem('pkf.theme', next)
-      } catch {
-        // Private browsing. The theme still applies; it just will not persist.
-      }
-      return next
-    })
-  }, [])
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    try {
+      localStorage.setItem('pkf.theme', next)
+    } catch {
+      // Private browsing. The theme still applies; it just will not persist.
+    }
+  }, [theme])
 
   return [theme, toggle]
 }
@@ -83,6 +77,22 @@ export function useData(names, nonce = 0) {
       })
   }, [key, nonce])
 
+  return state
+}
+
+/** Load one published file by path, e.g. `psx/indices/kse100.json`. */
+export function usePath(path) {
+  const [state, setState] = useState({ status: 'loading' })
+  useEffect(() => {
+    let live = true
+    setState({ status: 'loading' })
+    loadPath(path)
+      .then((body) => live && setState({ status: 'ready', body }))
+      .catch((error) => live && setState({ status: 'error', error }))
+    return () => {
+      live = false
+    }
+  }, [path])
   return state
 }
 

@@ -42,10 +42,11 @@ export function compactOrDash(value, dp = 1) {
 export function compact(value, dp = 1) {
   if (!isNum(value)) return DASH
   const abs = Math.abs(value)
-  if (abs >= 1e12) return `${(value / 1e12).toFixed(dp)}T`
-  if (abs >= 1e9) return `${(value / 1e9).toFixed(dp)}B`
-  if (abs >= 1e6) return `${(value / 1e6).toFixed(dp)}M`
-  if (abs >= 1e3) return `${(value / 1e3).toFixed(dp)}K`
+  const cut = (unit) => (value / unit).toFixed(dp).replace(/\.0+$/, '')
+  if (abs >= 1e12) return `${cut(1e12)}T`
+  if (abs >= 1e9) return `${cut(1e9)}B`
+  if (abs >= 1e6) return `${cut(1e6)}M`
+  if (abs >= 1e3) return `${cut(1e3)}K`
   return value.toLocaleString('en-US')
 }
 
@@ -138,7 +139,7 @@ export function ago(seconds) {
  *
  * "in 2d" was the old answer and it was both vague and, rounding 38 hours up,
  * arguably wrong. The exact moment is known — it comes from the schedule — so
- * the honest thing is to say it: "Mon 17:00". Inside a day a countdown still
+ * the honest thing is to say it: "Monday at 5 pm". Inside a day a countdown still
  * reads better, so that is kept for the near cases only.
  */
 export function until(iso) {
@@ -156,14 +157,16 @@ export function until(iso) {
     return minutes ? `in ${hours}h ${minutes}m` : `in ${hours}h`
   }
 
-  const when = target.toLocaleString('en-GB', {
-    weekday: 'short', hour: '2-digit', minute: '2-digit',
-    hour12: false, timeZone: 'Asia/Karachi',
-  })
+  const time = target
+    .toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Karachi' })
+    .replace(':00', '')
+    .replace(/\s?([AP])M/, (_, half) => ` ${half.toLowerCase()}m`)
   const sameDay =
     target.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' }) ===
     new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' })
-  return sameDay ? when.split(', ').pop() : when.replace(',', '')
+  if (sameDay) return `at ${time}`
+  const weekday = target.toLocaleString('en-GB', { weekday: 'long', timeZone: 'Asia/Karachi' })
+  return `${weekday} at ${time}`
 }
 
 /** Title-case a SHOUTED sector name without mangling short words. */
@@ -175,4 +178,13 @@ export function titleCase(value) {
     .replace(/\band\b/gi, 'and')
     .replace(/\bOf\b/g, 'of')
     .replace(/\b&\b/g, '&')
+}
+
+/** "25 Dec": the session or validity date, read in Pakistan time. */
+export function dayShort(value) {
+  if (!value) return DASH
+  const text = String(value)
+  const parsed = new Date(text.includes('T') ? text : `${text}T12:00:00+05:00`)
+  if (Number.isNaN(parsed.getTime())) return text.slice(0, 10)
+  return parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' })
 }

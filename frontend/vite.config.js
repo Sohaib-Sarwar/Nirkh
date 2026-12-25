@@ -1,11 +1,28 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 // `base` decides what every asset URL and `import.meta.env.BASE_URL` resolve
 // to. A GitHub Pages project site is served from /<repo>/, not from the root,
 // so the workflow passes VITE_BASE and the same source builds correctly for
 // either layout without a hardcoded path.
 const base = process.env.VITE_BASE || '/'
+
+// Absolute address used by the link-preview tags in index.html.
+process.env.VITE_SITE_URL ||= 'https://nirkh.vercel.app/'
+
+// No local copy of the data? Read the published one, so `npm run dev` works
+// from a fresh clone. `npm run data` writes public/api and takes over.
+const published = existsSync(fileURLToPath(new URL('./public/api', import.meta.url)))
+  ? {}
+  : {
+      '/api': {
+        target: 'https://sohaib-sarwar.github.io',
+        changeOrigin: true,
+        rewrite: (path) => `/Nirkh${path}`,
+      },
+    }
 
 export default defineConfig({
   base,
@@ -19,7 +36,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           react: ['react', 'react-dom'],
-          icons: ['react-icons/fi'],
+          icons: ['react-icons/pi'],
         },
       },
     },
@@ -27,10 +44,12 @@ export default defineConfig({
   server: {
     port: 3000,
     proxy: {
+      ...published,
       // Only used when VITE_API_BASE points at a running FastAPI instance.
       // The default dashboard reads the static tree under public/api instead.
       '/health': { target: process.env.VITE_DEV_API || 'http://127.0.0.1:8000', changeOrigin: true },
       '/ready': { target: process.env.VITE_DEV_API || 'http://127.0.0.1:8000', changeOrigin: true },
     },
   },
+  preview: { proxy: published },
 })

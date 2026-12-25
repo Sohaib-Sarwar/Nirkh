@@ -242,16 +242,16 @@ VITE_API_BASE=http://127.0.0.1:8000 npm run dev   # terminal 2
 To build the whole site exactly as the workflow does:
 
 ```bash
-cd frontend && VITE_BASE=/PSX-MUFAP-MicroService/ npm run build && cd ..
+cd frontend && VITE_BASE=/Nirkh/ npm run build && cd ..
 python scripts/build_static_api.py --data data --out frontend/dist/api --site-out frontend/dist
 cp frontend/dist/index.html frontend/dist/404.html
 ```
 
 > **On Windows, do not run that first line in Git Bash.** MSYS rewrites any
-> argument that looks like a Unix path, so `VITE_BASE=/PSX-MUFAP-MicroService/`
-> arrives as `C:/Program Files/Git/PSX-MUFAP-MicroService/` and every asset URL
+> argument that looks like a Unix path, so `VITE_BASE=/Nirkh/`
+> arrives as `C:/Program Files/Git/Nirkh/` and every asset URL
 > in the built `index.html` is wrong. Use PowerShell
-> (`$env:VITE_BASE = '/PSX-MUFAP-MicroService/'; npm run build`) or prefix the
+> (`$env:VITE_BASE = '/Nirkh/'; npm run build`) or prefix the
 > command with `MSYS_NO_PATHCONV=1`. The Actions runners are Linux and are not
 > affected.
 

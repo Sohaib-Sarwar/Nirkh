@@ -1,39 +1,47 @@
-import { useMemo, useState } from 'react'
-import {
-  IconBest,
-  IconFilter,
-  IconFunds,
-  IconServer,
-  IconStack,
-  IconUp,
-} from '../lib/icons'
+import { useEffect, useMemo, useState } from 'react'
 import DataTable from '../components/DataTable'
 import Freshness from '../components/Freshness'
-import { Failed, Kpi, Loading, Panel, Search, Segmented, Select, Tag } from '../components/ui'
+import { AmcLogo } from '../components/Logo'
+import Select from '../components/Select'
+import { Failed, Loading, Move, PageHead, Search, Segmented } from '../components/ui'
 import { useData, useDebounced, usePage, useSort } from '../lib/hooks'
-import { day, direction, int, num, numOrDash, pct } from '../lib/format'
+import { DASH, dayShort, int, num, numOrDash } from '../lib/format'
+import { amcShort, withCounts } from '../lib/names'
+import { openItem } from '../lib/router'
 
-// The periods worth a one-tap button. The API publishes eleven; these five are
-// the ones an investor actually compares on.
+const NAMES = ['funds']
+// The feed publishes eleven periods; these are the ones people compare on. The
+// rest are in each fund's sheet.
 const PERIODS = [
-  { id: 'ytd', label: 'YTD' },
-  { id: 'mtd', label: 'MTD' },
-  { id: 'd30', label: '30D' },
-  { id: 'd365', label: '1Y' },
-  { id: 'y3', label: '3Y' },
+  { id: 'd30', label: '30 days' },
+  { id: 'mtd', label: 'Month' },
+  { id: 'ytd', label: 'Fiscal year' },
+  { id: 'd365', label: '1 year' },
+  { id: 'y3', label: '3 years' },
+]
+// MUFAP quotes money-market and fixed-return plans as a yearly rate and the
+// rest as what the fund actually made. Ranking the two together compares
+// nothing, so each list holds one kind.
+const BASES = [
+  { id: 'absolute', label: 'Total return' },
+  { id: 'annualized', label: 'Yearly rate' },
 ]
 
-export default function Funds({ nonce }) {
-  const state = useData(['funds', 'fundStats', 'categories'], nonce)
+export default function Funds({ nonce, params = {} }) {
+  const state = useData(NAMES, nonce)
   const [period, setPeriod] = useState('ytd')
+  const [basis, setBasis] = useState('absolute')
   const [category, setCategory] = useState('')
-  const [amc, setAmc] = useState('')
+  const [amc, setAmc] = useState(params.amc || '')
   const [query, setQuery] = useState('')
   const term = useDebounced(query)
   const { sort, toggle, apply, set } = useSort('return', false)
 
+  useEffect(() => {
+    if (params.amc) setAmc(params.amc)
+  }, [params.amc])
+
   const body = state.status === 'ready' ? state.bodies[0] : null
-  const stats = state.status === 'ready' ? state.bodies[1] : {}
   const all = body?.data || []
 
   const changePeriod = (next) => {
@@ -41,208 +49,115 @@ export default function Funds({ nonce }) {
     set({ key: 'return', ascending: false })
   }
 
-  const categories = useMemo(() => {
-    const rows = state.status === 'ready' ? state.bodies[2].data || [] : []
-    return [
-      { value: '', label: 'All categories' },
-      ...rows.map((row) => ({ value: row.category, label: `${row.category} (${row.count})` })),
-    ]
-  }, [state])
-
   const amcs = useMemo(() => {
     const counts = new Map()
-    all.forEach((fund) => {
-      if (fund.amc) counts.set(fund.amc, (counts.get(fund.amc) || 0) + 1)
-    })
-    return [
-      { value: '', label: 'All AMCs' },
-      ...[...counts.entries()]
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([name, count]) => ({ value: name, label: `${name} (${count})` })),
-    ]
+    all.forEach((fund) => fund.amc && counts.set(fund.amc, (counts.get(fund.amc) || 0) + 1))
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])
   }, [all])
 
-  const filtered = useMemo(() => {
-    const needle = term.trim().toLowerCase()
-    let rows = all
-    if (category) rows = rows.filter((fund) => fund.category === category)
-    if (amc) rows = rows.filter((fund) => fund.amc === amc)
-    if (needle) {
-      rows = rows.filter(
-        (fund) =>
-          fund.fund_name?.toLowerCase().includes(needle) ||
-          fund.amc?.toLowerCase().includes(needle)
-      )
-    }
-    // `return` is not a column on the record — it is whichever period is
-    // selected, so the sort reads it through an accessor rather than the table
-    // carrying eleven near-identical columns.
-    return apply(rows, { return: (fund) => fund.returns?.[period] ?? null })
-  }, [all, category, amc, term, apply, period])
+  const matching = useMemo(() => {
+    const words = term.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return all.filter((fund) => {
+      if (category && fund.category !== category) return false
+      if (amc && fund.amc !== amc) return false
+      const text = `${fund.fund_name} ${fund.amc}`.toLowerCase()
+      return words.every((word) => text.includes(word))
+    })
+  }, [all, category, amc, term])
 
+  const inBasis = (id) => matching.filter((fund) => (fund.return_basis === 'annualized') === (id === 'annualized'))
+  const filtered = useMemo(
+    () => apply(inBasis(basis), { return: (fund) => fund.returns?.[period] ?? null }),
+    [matching, basis, apply, period]
+  )
   const page = usePage(filtered, 50)
 
-  const periodLabel = PERIODS.find((entry) => entry.id === period)?.label || period.toUpperCase()
+  const categories = useMemo(() => {
+    const inList = all.filter(
+      (fund) => (!amc || fund.amc === amc) && (fund.return_basis === 'annualized') === (basis === 'annualized')
+    )
+    return withCounts(inList, 'category', 'All categories', category)
+  }, [all, amc, basis, category])
 
   const columns = useMemo(
     () => [
       {
         key: 'fund_name',
         header: 'Fund',
+        main: true,
         render: (fund) => (
           <>
-            <div className="cell-top">
-              <span className="sym">{fund.fund_name}</span>
-              {fund.rating && <Tag variant="brand">{fund.rating}</Tag>}
-              {fund.sector?.toLowerCase().includes('voluntary') && <Tag variant="accent">VPS</Tag>}
-            </div>
-            <span className="cell-sub">{fund.amc || '—'}</span>
+            <AmcLogo amc={fund.amc} size={40} />
+            <span className="who">
+              <b>{fund.fund_name}</b>
+              <small>{fund.category || amcShort(fund.amc)}</small>
+            </span>
           </>
         ),
       },
-      {
-        key: 'category',
-        header: 'Category',
-        hide: 'md',
-        render: (fund) => (
-          <>
-            <span className="muted">{fund.category || '—'}</span>
-            {fund.return_basis && <span className="cell-sub">{fund.return_basis} returns</span>}
-          </>
-        ),
-      },
-      {
-        key: 'nav',
-        header: 'NAV',
-        align: 'right',
-        render: (fund) => <span className="num">{num(fund.nav, 4)}</span>,
-      },
-      {
-        key: 'return',
-        header: `${periodLabel} return`,
-        align: 'right',
-        render: (fund) => {
-          const value = fund.returns?.[period]
-          return <span className={`delta delta--${direction(value)}`}>{pct(value)}</span>
-        },
-      },
-      {
-        key: 'offer_price',
-        header: 'Offer',
-        align: 'right',
-        hide: 'sm',
-        render: (fund) => <span className="num">{numOrDash(fund.offer_price, 4)}</span>,
-      },
-      {
-        key: 'repurchase_price',
-        header: 'Repurchase',
-        align: 'right',
-        hide: 'md',
-        render: (fund) => <span className="num">{numOrDash(fund.repurchase_price, 4)}</span>,
-      },
-      {
-        key: 'front_end_load',
-        header: 'Front load',
-        align: 'right',
-        hide: 'md',
-        render: (fund) => (
-          <span className="num">{fund.front_end_load != null ? `${num(fund.front_end_load, 2)}%` : '—'}</span>
-        ),
-      },
-      {
-        key: 'validity_date',
-        header: 'Valid for',
-        hide: 'sm',
-        render: (fund) => <span className="num faint">{day(fund.validity_date)}</span>,
-      },
+      { key: 'rating', header: 'Rating', hide: 'lg', render: (fund) => <span className="num">{fund.rating || DASH}</span> },
+      { key: 'nav', header: 'Unit price', align: 'right', render: (fund) => <span className="num">{num(fund.nav)}</span> },
+      { key: 'return', header: 'Return', align: 'right', render: (fund) => <Move value={fund.returns?.[period]} /> },
+      { key: 'offer_price', header: 'Buy at', align: 'right', hide: 'lg', render: (fund) => <span className="num">{numOrDash(fund.offer_price)}</span> },
+      { key: 'front_end_load', header: 'Front load', align: 'right', hide: 'sm', render: (fund) => <span className="num">{fund.front_end_load != null ? `${num(fund.front_end_load)}%` : DASH}</span> },
+      { key: 'validity_date', header: 'Price date', align: 'right', hide: 'sm', render: (fund) => <span className="num muted">{dayShort(fund.validity_date)}</span> },
     ],
-    [period, periodLabel]
+    [period]
   )
 
   if (state.status === 'loading') return <Loading rows={9} />
   if (state.status === 'error') return <Failed error={state.error} />
 
-  // Absolute returns are what "the fund made X this year" means to a reader.
-  // The annualized side — money-market and fixed-return plans — is summarised
-  // on its own, because mixing the two produced a headline best of +98% from a
-  // three-month fixed-return plan. Each KPI names the basis it is reporting.
-  const byBasis = stats.ytd_return_by_basis || {}
-  const best = byBasis.absolute || {}
-  const annualized = byBasis.annualized || {}
-  const nav = stats.nav || {}
-
   return (
     <>
-      <div className="grid grid--kpi">
-        <Kpi icon={IconFunds} label="Funds" value={int(stats.total_funds)} note={`${int(stats.total_categories)} categories · ${int(amcs.length - 1)} AMCs`} />
-        <Kpi
-          icon={IconBest}
-          label="Best YTD"
-          value={pct(best.best)}
-          note={`absolute basis · ${int(best.reported_by)} funds`}
-          tone="up"
-        />
-        <Kpi
-          icon={IconUp}
-          label="Mean YTD"
-          value={pct(best.mean)}
-          note={`absolute basis · ${pct(annualized.mean)} annualized`}
-          tone={direction(best.mean)}
-        />
-        <Kpi icon={IconStack} label="Median NAV" value={num(nav.median, 2)} note={`${num(nav.min, 2)} – ${num(nav.max, 2)}`} />
+      <PageHead title="Mutual funds">
+        <Freshness freshness={body.freshness} kind="fund" />
+      </PageHead>
+
+      <div className="strip" role="group" aria-label="Fund company">
+        <button type="button" aria-pressed={!amc} onClick={() => setAmc('')}>
+          <span className="strip-all num">{amcs.length}</span>
+          All
+        </button>
+        {amcs.map(([name]) => (
+          <button key={name} type="button" aria-pressed={amc === name} onClick={() => setAmc(amc === name ? '' : name)}>
+            <AmcLogo amc={name} size={52} />
+            {amcShort(name)}
+          </button>
+        ))}
       </div>
 
-      <Freshness freshness={body.freshness} label="MUFAP" />
-
-      <Panel
-        icon={IconFunds}
-        title="Funds"
-        sub={`${filtered.length.toLocaleString()} matching`}
-        flush
-        end={
-          <Segmented options={PERIODS} value={period} onChange={changePeriod} label="Return period" />
-        }
-      >
-        <div className="panel-body" style={{ paddingBottom: 0 }}>
-          <div className="bar-tools">
-            <div className="grow">
-              <Search
-                value={query}
-                onChange={setQuery}
-                placeholder="Fund or AMC…"
-                label="Search funds"
-              />
-            </div>
-            <Select
-              icon={IconFilter}
-              value={category}
-              onChange={setCategory}
-              options={categories}
-              label="Filter by category"
-            />
-            <Select
-              icon={IconServer}
-              value={amc}
-              onChange={setAmc}
-              options={amcs}
-              label="Filter by asset management company"
-            />
-          </div>
-        </div>
-
-        <DataTable
-          columns={columns}
-          rows={page.slice}
-          rowKey={(fund, index) => `${fund.fund_name}-${fund.category}-${index}`}
-          sort={sort}
-          onSort={toggle}
-          page={page}
-          empty={{
-            title: 'No funds match',
-            hint: 'Clear the search or choose a different category.',
-          }}
+      <div className="tools">
+        <Segmented
+          options={BASES.map((item) => ({ ...item, label: `${item.label} ${int(inBasis(item.id).length)}` }))}
+          value={basis}
+          onChange={setBasis}
+          label="How returns are quoted"
         />
-      </Panel>
+        <Segmented options={PERIODS} value={period} onChange={changePeriod} label="Return period" />
+        <Search value={query} onChange={setQuery} placeholder="Fund name" label="Search funds" />
+        <Select value={category} onChange={setCategory} options={categories} label="Category" placeholder="Find a category" />
+      </div>
+
+      <DataTable
+        columns={columns}
+        rows={page.slice}
+        rowKey={(fund, index) => `${fund.slug}-${index}`}
+        rowLabel={(fund) => fund.fund_name}
+        onRow={(fund) => openItem('fund', fund.slug)}
+        sort={sort}
+        onSort={toggle}
+        page={page}
+        empty={{
+          title: 'No funds match',
+          hint: 'This company or category may quote its returns the other way. Try the other list, or clear the filters.',
+          action: (
+            <button type="button" className="btn" onClick={() => { setQuery(''); setCategory(''); setAmc('') }}>
+              Clear filters
+            </button>
+          ),
+        }}
+      />
     </>
   )
 }

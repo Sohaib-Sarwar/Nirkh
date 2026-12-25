@@ -47,8 +47,8 @@
 import { handleQuotes } from './quotes.js'
 
 const OWNER = 'Sohaib-Sarwar'
-const REPO = 'PSX-MUFAP-MicroService'
-const SITE = 'https://sohaib-sarwar.github.io/PSX-MUFAP-MicroService'
+const REPO = 'Nirkh'
+const SITE = 'https://sohaib-sarwar.github.io/Nirkh'
 const FRESHNESS_URL = `${SITE}/api/freshness.json`
 
 const DOMAINS = ['psx', 'mufap', 'both']

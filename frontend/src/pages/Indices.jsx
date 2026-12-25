@@ -1,149 +1,49 @@
-import { useMemo, useState } from 'react'
-import {
-  IconDown,
-  IconFall,
-  IconFlat,
-  IconIndices,
-  IconRise,
-  IconStack,
-  IconUp,
-} from '../lib/icons'
+import { useMemo } from 'react'
 import Freshness from '../components/Freshness'
-import { Empty, Failed, Kpi, Loading, Panel, Search, Segmented } from '../components/ui'
-import { useData, useDebounced } from '../lib/hooks'
-import { direction, int, num, pct } from '../lib/format'
+import { DayRange, Failed, Loading, Move, PageHead } from '../components/ui'
+import { useData } from '../lib/hooks'
+import { dayShort, direction, num } from '../lib/format'
+import { indexInfo } from '../lib/names'
+import { openItem } from '../lib/router'
 
-const LAYOUTS = [
-  { id: 'cards', label: 'Cards' },
-  { id: 'table', label: 'Table' },
-]
+const NAMES = ['indices']
 
 export default function Indices({ nonce }) {
-  const state = useData(['indices'], nonce)
-  const [layout, setLayout] = useState('cards')
-  const [query, setQuery] = useState('')
-  const term = useDebounced(query)
-
+  const state = useData(NAMES, nonce)
   const body = state.status === 'ready' ? state.bodies[0] : null
-  const all = body?.data || []
+  const rows = useMemo(
+    () => (body?.data || []).map((row) => ({ ...row, info: indexInfo(row.index_name) })),
+    [body]
+  )
 
-  const rows = useMemo(() => {
-    const needle = term.trim().toLowerCase()
-    const filtered = needle
-      ? all.filter((row) => (row.index_name || '').toLowerCase().includes(needle))
-      : all
-    // Advancing first, then by size of move: the board reads as a ranking
-    // rather than as whatever order PSX happened to render it in.
-    return [...filtered].sort((a, b) => (b.change_pct ?? 0) - (a.change_pct ?? 0))
-  }, [all, term])
-
-  const breadth = useMemo(() => {
-    const up = all.filter((row) => (row.change ?? 0) > 0).length
-    const down = all.filter((row) => (row.change ?? 0) < 0).length
-    return { up, down, flat: all.length - up - down }
-  }, [all])
-
-  if (state.status === 'loading') return <Loading rows={7} />
+  if (state.status === 'loading') return <Loading rows={9} />
   if (state.status === 'error') return <Failed error={state.error} />
 
   return (
     <>
-      <div className="grid grid--kpi">
-        <Kpi icon={IconStack} label="Indices" value={int(all.length)} tone="brand" />
-        <Kpi icon={IconUp} label="Advancing" value={int(breadth.up)} tone="up" />
-        <Kpi icon={IconDown} label="Declining" value={int(breadth.down)} tone="down" />
-        <Kpi icon={IconFlat} label="Unchanged" value={int(breadth.flat)} tone="flat" />
-      </div>
+      <PageHead title="Indices">
+        <Freshness freshness={body.freshness} />
+      </PageHead>
+      <p className="page-line">Choose an index to see the companies in it.</p>
 
-      <Freshness freshness={body.freshness} label="PSX" />
-
-      <Panel
-        icon={IconIndices}
-        title="Index board"
-        sub="Ranked by percentage move at the close"
-        flush={layout === 'table'}
-        end={
-          <>
-            <Search value={query} onChange={setQuery} placeholder="Index…" label="Search indices" />
-            <Segmented options={LAYOUTS} value={layout} onChange={setLayout} label="Layout" />
-          </>
-        }
-      >
-        {!rows.length && <Empty title="No indices match" hint="Clear the search to see the board." />}
-
-        {rows.length > 0 && layout === 'cards' && (
-          <div className="grid grid--cards">
-            {rows.map((index) => {
-              const dir = direction(index.change)
-              const Trend =
-                dir === 'up' ? IconRise : dir === 'down' ? IconFall : IconFlat
-              return (
-                <article
-                  className="quote"
-                  key={index.index_name}
-                  style={{ '--tone': `var(--${dir})`, }}
-                >
-                  <div className="quote-top">
-                    <span className="quote-name">{index.index_name}</span>
-                    <span className="quote-trend" aria-hidden="true">
-                      <Trend />
-                    </span>
-                  </div>
-                  <p className="quote-v">{num(index.current ?? index.value)}</p>
-                  <p className="quote-d">
-                    {index.change > 0 ? '+' : ''}
-                    {num(index.change)} · {pct(index.change_pct)}
-                  </p>
-                  {index.high != null && (
-                    <p className="quote-meta">
-                      <span>H {num(index.high)}</span>
-                      <span>L {num(index.low)}</span>
-                    </p>
-                  )}
-                </article>
-              )
-            })}
-          </div>
-        )}
-
-        {rows.length > 0 && layout === 'table' && (
-          <div className="table-wrap">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th scope="col">Index</th>
-                  <th scope="col" className="right">Level</th>
-                  <th scope="col" className="right">Change</th>
-                  <th scope="col" className="right hide-sm">High</th>
-                  <th scope="col" className="right hide-sm">Low</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((index) => {
-                  const dir = direction(index.change)
-                  return (
-                    <tr key={index.index_name}>
-                      <td>
-                        <span className="sym">{index.index_name}</span>
-                      </td>
-                      <td className="right num">{num(index.current ?? index.value)}</td>
-                      <td className={`right delta delta--${dir}`}>
-                        {pct(index.change_pct)}
-                        <span className="sub">
-                          {index.change > 0 ? '+' : ''}
-                          {num(index.change)}
-                        </span>
-                      </td>
-                      <td className="right num hide-sm">{num(index.high)}</td>
-                      <td className="right num hide-sm">{num(index.low)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      <ul className="indices">
+        {rows.map((row) => (
+          <li key={row.index_name}>
+            <button type="button" onClick={() => openItem('index', row.info.code)}>
+              <span className="who">
+                <b>{row.info.name}</b>
+                <small>
+                  {row.info.about}
+                  {row.info.asOf ? `, last set ${dayShort(row.info.asOf)}` : ''}
+                </small>
+              </span>
+              <DayRange low={row.low} high={row.high} value={row.current} tone={direction(row.change)} />
+              <span className="num indices-level">{num(row.current ?? row.value)}</span>
+              <Move value={row.change_pct} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </>
   )
 }

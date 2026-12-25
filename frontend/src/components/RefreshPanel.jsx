@@ -1,33 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  IconCheck,
-  IconClose,
-  IconDone,
-  IconFunds,
-  IconPending,
-  IconReload,
-  IconShield,
-  IconSpinner,
-  IconStack,
-  IconStocks,
-  IconWarn,
-} from '../lib/icons'
-import { ACTIONS_URL, STAGES, runRefresh, snapshotFetchTimes } from '../lib/refresh'
+import Sheet from './Sheet'
+import { Segmented } from './ui'
+import { IconCheck, IconSpinner } from '../lib/icons'
+import { STAGES, runRefresh, snapshotFetchTimes } from '../lib/refresh'
 import { int } from '../lib/format'
 
 const DOMAINS = [
-  { id: 'both', label: 'Both', icon: IconStack, note: 'PSX + MUFAP' },
-  { id: 'psx', label: 'PSX', icon: IconStocks, note: 'equities' },
-  { id: 'mufap', label: 'MUFAP', icon: IconFunds, note: 'funds' },
+  { id: 'both', label: 'Both' },
+  { id: 'psx', label: 'Stocks (PSX)' },
+  { id: 'mufap', label: 'Funds (MUFAP)' },
 ]
 
 /**
- * Trigger a scrape now and watch it land.
+ * Ask for an update now and watch it land.
  *
- * The progress shown is the real workflow run read from GitHub's public API,
- * not a timer. That matters: a refresh takes anywhere from forty seconds to
- * three minutes depending on how quickly a runner is free, and a bar that
- * guesses would be wrong in both directions.
+ * The progress shown is the real workflow run, read from GitHub's public API,
+ * not a timer: a run takes anywhere from forty seconds to three minutes, and a
+ * bar that guesses would be wrong in both directions.
  */
 export default function RefreshPanel({ open, onClose, counts, onDone }) {
   const [domain, setDomain] = useState('both')
@@ -35,34 +24,14 @@ export default function RefreshPanel({ open, onClose, counts, onDone }) {
   const abortRef = useRef(null)
 
   // One abort controller owns every poll, timer and fetch this panel starts.
-  // Closing mid-run must leave nothing behind — a dashboard that leaks a
-  // poller per click ends up hammering GitHub from a tab nobody is watching.
-  useEffect(() => {
-    return () => abortRef.current?.abort()
-  }, [])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onKey = (event) => {
-      if (event.key === 'Escape' && state.phase !== 'running') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose, state.phase])
+  // Closing must leave nothing behind.
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const start = useCallback(async () => {
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
-
-    const expected =
-      domain === 'psx'
-        ? `${int(counts.psx)} instruments`
-        : domain === 'mufap'
-          ? `${int(counts.mufap)} funds`
-          : `${int(counts.psx)} instruments and ${int(counts.mufap)} funds`
-
-    setState({ phase: 'running', stage: 'dispatch', label: 'Starting…', percent: 4, expected })
+    setState({ phase: 'running', stage: 'dispatch', percent: 4 })
 
     try {
       const before = await snapshotFetchTimes()
@@ -72,9 +41,7 @@ export default function RefreshPanel({ open, onClose, counts, onDone }) {
         before,
         onProgress: ({ stage, label, detail, percent }) =>
           setState((current) =>
-            current.phase === 'running'
-              ? { ...current, stage, label, detail, percent }
-              : current
+            current.phase === 'running' ? { ...current, stage, label, detail, percent } : current
           ),
       })
       setState({ phase: 'done', runUrl: result.runUrl })
@@ -83,7 +50,7 @@ export default function RefreshPanel({ open, onClose, counts, onDone }) {
       if (error.name === 'AbortError') return
       setState({ phase: 'error', message: error.message })
     }
-  }, [domain, counts, onDone])
+  }, [domain, onDone])
 
   const close = useCallback(() => {
     abortRef.current?.abort()
@@ -94,157 +61,62 @@ export default function RefreshPanel({ open, onClose, counts, onDone }) {
   if (!open) return null
 
   const running = state.phase === 'running'
-  const stageIndex = STAGES.findIndex((s) => s.id === state.stage)
+  const stageIndex = STAGES.findIndex((stage) => stage.id === state.stage)
+  const what = { psx: `${int(counts.psx)} stocks`, mufap: `${int(counts.mufap)} funds` }
+  what.both = `${what.psx} and ${what.mufap}`
 
   return (
-    <div
-      className="scrim"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Refresh data"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !running) close()
-      }}
-    >
-      <div className="sheet">
-        <header className="sheet-head">
-          <IconReload aria-hidden="true" style={{ width: 15, height: 15 }} />
-          <h2>Refresh now</h2>
-          <button
-            type="button"
-            className="btn btn--icon"
-            onClick={close}
-            aria-label="Close"
-            disabled={running}
-          >
-            <IconClose />
-          </button>
-        </header>
-
-        <div className="sheet-body">
-          {state.phase !== 'done' && (
-            <div>
-              <p className="sheet-label" style={{ marginBottom: 7 }}>
-                What to fetch
-              </p>
-              <div className="pick-row">
-                {DOMAINS.map((option) => {
-                  const Icon = option.icon
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={`pick${domain === option.id ? ' is-active' : ''}`}
-                      onClick={() => setDomain(option.id)}
-                      disabled={running}
-                      aria-pressed={domain === option.id}
-                    >
-                      <Icon aria-hidden="true" />
-                      {option.label}
-                      <small>{option.note}</small>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {running && (
-            <div className="prog" role="status" aria-live="polite">
-              <div className="prog-line">
-                <IconSpinner className="spin" aria-hidden="true" />
-                {state.label}
-              </div>
-              <div className="prog-track">
-                <div
-                  className={
-                    state.percent ? 'prog-fill' : 'prog-fill prog-fill--sweep'
-                  }
-                  style={state.percent ? { width: `${state.percent}%` } : undefined}
-                />
-              </div>
-              <p className="prog-detail">
-                {state.stage === 'scraping'
-                  ? `Fetching ${state.expected} from the source…`
-                  : state.detail || '…'}
-              </p>
-              <div className="prog-steps">
-                {STAGES.map((stage, index) => {
-                  const done = index < stageIndex
-                  const active = index === stageIndex
-                  return (
-                    <div
-                      key={stage.id}
-                      className={`prog-step${done ? ' is-done' : ''}${active ? ' is-active' : ''}`}
-                    >
-                      {done ? <IconDone /> : <IconPending />}
-                      {stage.label}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {state.phase === 'done' && (
-            <div className="callout note--ok">
-              <IconCheck aria-hidden="true" />
-              <div>
-                <strong>Refreshed.</strong> The published API now carries the new
-                figures.{' '}
-                {state.runUrl && (
-                  <a href={state.runUrl} target="_blank" rel="noreferrer noopener">
-                    View the run
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
-          {state.phase === 'error' && (
-            <div className="callout note--warn">
-              <IconWarn aria-hidden="true" />
-              <div>{state.message}</div>
-            </div>
-          )}
-
-          {!running && state.phase !== 'done' && (
-            <div className="note">
-              <IconShield aria-hidden="true" />
-              <div>
-                Nothing to enter. The GitHub credential stays on the server; this
-                just asks it to scrape. If the source has not published anything
-                new since the last fetch, the request is declined rather than
-                repeating a scrape that cannot return different numbers.
-              </div>
-            </div>
-          )}
+    <Sheet onClose={close} label="Check for new prices" className="sheet--small">
+      <header className="sheet-head">
+        <div>
+          <h2>Check for new prices</h2>
+          <p>
+            PSX posts one closing price a day and MUFAP one fund price a day. If nothing new is out, this changes nothing.
+          </p>
         </div>
+      </header>
 
-        <footer className="sheet-foot">
-          <span className="spacer" />
-          {state.phase === 'done' ? (
-            <button type="button" className="btn btn--primary" onClick={close}>
-              Done
+      {!running && state.phase !== 'done' && (
+        <Segmented options={DOMAINS} value={domain} onChange={setDomain} label="What to check" />
+      )}
+
+      {running && (
+        <div role="status">
+          <div className="progress">
+            <span style={{ width: `${state.percent || 8}%` }} />
+          </div>
+          <p className="progress-now">Checking {what[domain]}. This can take up to three minutes.</p>
+          <ol className="progress-steps">
+            {STAGES.map((stage, index) => (
+              <li key={stage.id} data-state={index < stageIndex ? 'done' : index === stageIndex ? 'now' : 'next'}>
+                {index < stageIndex && <IconCheck aria-hidden="true" />}
+                {index === stageIndex && <IconSpinner className="spin" aria-hidden="true" />}
+                {stage.label}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {state.phase === 'done' && <p role="status">Prices are up to date.</p>}
+      {state.phase === 'error' && <p role="alert">{state.message}</p>}
+
+      <div className="actions">
+        {state.phase === 'done' ? (
+          <button type="button" className="btn btn--solid" onClick={close}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn btn--solid" onClick={start} disabled={running}>
+              {running ? 'Checking' : state.phase === 'error' ? 'Try again' : 'Check now'}
             </button>
-          ) : (
-            <>
-              <button type="button" className="btn" onClick={close} disabled={running}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={start}
-                disabled={running}
-              >
-                <IconReload aria-hidden="true" />
-                {running ? 'Refreshing…' : 'Start refresh'}
-              </button>
-            </>
-          )}
-        </footer>
+            <button type="button" className="btn" onClick={close}>
+              {running ? 'Stop watching' : 'Cancel'}
+            </button>
+          </>
+        )}
       </div>
-    </div>
+    </Sheet>
   )
 }

@@ -1,21 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  IconApi,
-  IconClose,
-  IconFunds,
-  IconHome,
-  IconIndices,
-  IconMenu,
-  IconRefresh,
-  IconReload,
-  IconSource,
-  IconStocks,
-  IconUp,
+  IconApi, IconApiOn, IconFunds, IconFundsOn, IconIndices, IconIndicesOn, IconMarket, IconMarketOn,
+  IconMoon, IconSearch, IconStocks, IconStocksOn, IconSun,
 } from './lib/icons'
-import { clearCache, knownCounts, load, REPO_URL } from './lib/client'
-import { useRoute } from './lib/hooks'
-import { int } from './lib/format'
+import { REPO_URL, clearCache, knownCounts, load } from './lib/client'
+import { useTheme } from './lib/hooks'
+import { go, useRoute } from './lib/router'
+import Details from './components/Details'
+import Glass from './components/Glass'
+import { Mark } from './components/Logo'
 import RefreshPanel from './components/RefreshPanel'
+import SearchBox from './components/SearchBox'
 import Landing from './pages/Landing'
 import Overview from './pages/Overview'
 import Stocks from './pages/Stocks'
@@ -24,190 +19,113 @@ import Funds from './pages/Funds'
 import ApiDocs from './pages/ApiDocs'
 
 const PAGES = {
-  home: {
-    label: 'Home', icon: IconHome, title: 'PK Finance',
-    blurb: 'Pakistan market data as a JSON API', component: Landing, bare: true,
-  },
-  overview: {
-    label: 'Overview', icon: IconHome, title: 'Market overview',
-    blurb: 'The session at a glance', component: Overview,
-  },
-  stocks: {
-    label: 'Stocks', icon: IconStocks, title: 'Pakistan Stock Exchange',
-    blurb: 'Every listed instrument', component: Stocks, count: 'psx.stocks',
-  },
-  indices: {
-    label: 'Indices', icon: IconIndices, title: 'Index board',
-    blurb: 'KSE100, KSE30, KMI30 and the rest', component: Indices, count: 'psx.indices',
-  },
-  funds: {
-    label: 'Mutual funds', icon: IconFunds, title: 'MUFAP mutual funds',
-    blurb: 'Daily NAV, loads and returns', component: Funds, count: 'mufap.funds',
-  },
-  api: {
-    label: 'API reference', icon: IconApi, title: 'API reference',
-    blurb: 'Endpoints, fields and the freshness contract', component: ApiDocs,
-  },
+  home: { title: "Pakistan's market prices", component: Landing },
+  overview: { label: 'Market', title: 'Market', component: Overview, icon: IconMarket, on: IconMarketOn },
+  stocks: { label: 'Stocks', title: 'Stocks', component: Stocks, icon: IconStocks, on: IconStocksOn },
+  funds: { label: 'Funds', title: 'Mutual funds', component: Funds, icon: IconFunds, on: IconFundsOn },
+  indices: { label: 'Indices', title: 'Indices', component: Indices, icon: IconIndices, on: IconIndicesOn },
+  api: { label: 'API', title: 'API', component: ApiDocs, icon: IconApi, on: IconApiOn },
 }
-
-const DATA_PAGES = ['overview', 'stocks', 'indices', 'funds']
+const TABS = ['overview', 'stocks', 'funds', 'indices', 'api']
 
 export default function App() {
-  const [route, navigate] = useRoute('home')
+  const { page: route, params } = useRoute()
+  const [theme, toggleTheme] = useTheme()
   const [nonce, setNonce] = useState(0)
-  const [navOpen, setNavOpen] = useState(false)
-  const [meta, setMeta] = useState(null)
-  const [market, setMarket] = useState(null)
+  const [searching, setSearching] = useState(false)
   const [refreshOpen, setRefreshOpen] = useState(false)
 
-  const page = PAGES[route] || PAGES.home
-  const Page = page.component
+  const id = PAGES[route] ? route : 'home'
+  const Page = PAGES[id].component
 
   useEffect(() => {
-    let cancelled = false
-    // Both feed chrome only; a failure here must not take the page with it.
-    load('catalog').then((b) => !cancelled && setMeta(b)).catch(() => !cancelled && setMeta(null))
-    load('marketStatus').then((b) => !cancelled && setMarket(b)).catch(() => !cancelled && setMarket(null))
-    return () => {
-      cancelled = true
-    }
+    // Record counts for the update sheet. Nothing on screen waits for it.
+    load('catalog').catch(() => {})
   }, [nonce])
 
   useEffect(() => {
-    setNavOpen(false)
-  }, [route])
+    document.title = id === 'home' ? "Nirkh: Pakistan's market prices" : `${PAGES[id].title} | Nirkh`
+  }, [id])
 
   useEffect(() => {
-    // The landing page is already called PK Finance; repeating it reads as a bug.
-    document.title = page.bare ? 'PK Finance — Pakistan market data' : `${page.title} · PK Finance`
-  }, [page.title, page.bare])
+    const onKey = (event) => {
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)
+      if ((event.key === 'k' && (event.metaKey || event.ctrlKey)) || (event.key === '/' && !typing)) {
+        event.preventDefault()
+        setSearching(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
-  // Reload re-reads what is published. Refresh goes and scrapes it again. Two
-  // actions, two buttons — conflating them is what made a single button look
-  // broken against a CDN cache.
   const reload = useCallback(() => {
     clearCache()
     setNonce((value) => value + 1)
   }, [])
 
-  const go = useCallback((next) => navigate(next), [navigate])
-  const status = market?.status
+  const tab = (key) => {
+    const Icon = key === id ? PAGES[key].on : PAGES[key].icon
+    return (
+      <a key={key} href={`#/${key}`} className="tab" aria-current={key === id ? 'page' : undefined}
+        onClick={(event) => { event.preventDefault(); go(key) }}>
+        <Icon aria-hidden="true" />
+        <span>{PAGES[key].label}</span>
+      </a>
+    )
+  }
 
   return (
-    <div className="shell">
-      {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+    <>
+      <a className="skip" href="#main" onClick={(event) => { event.preventDefault(); document.getElementById('main').focus() }}>
+        Skip to content
+      </a>
 
-      <aside className={navOpen ? 'nav is-open' : 'nav'}>
-        <button type="button" className="brand" onClick={() => go('home')}>
-          <span className="brand-mark" aria-hidden="true">
-            <IconUp />
-          </span>
-          <span>
-            <span className="brand-name" style={{ display: 'block' }}>
-              PK Finance
-            </span>
-            <span className="brand-sub">Market data service</span>
-          </span>
-        </button>
-
-        <p className="nav-label">Data</p>
-        {DATA_PAGES.map((id) => (
-          <NavItem key={id} id={id} active={route === id} onClick={go} meta={meta} />
-        ))}
-
-        <p className="nav-label">Developers</p>
-        <NavItem id="api" active={route === 'api'} onClick={go} meta={meta} />
-        <a className="nav-item" href={REPO_URL} target="_blank" rel="noreferrer noopener">
-          <IconSource aria-hidden="true" />
-          Source
+      <Glass as="header" className="top">
+        <a className="brand" href="#/home" aria-label="Nirkh home" onClick={(event) => { event.preventDefault(); go('home') }}>
+          <Mark size={30} />
+          Nirkh
         </a>
-
-        <div className="nav-foot">
-          <span>{meta?.version ? `v${meta.version}` : 'PK Finance'} · PSX and MUFAP</span>
-          <span>Times in Pakistan Standard Time</span>
-        </div>
-      </aside>
-
-      <div className="main">
-        <header className="bar">
-          <button
-            type="button"
-            className="btn btn--icon nav-toggle"
-            aria-label={navOpen ? 'Close navigation' : 'Open navigation'}
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen((value) => !value)}
-          >
-            {navOpen ? <IconClose /> : <IconMenu />}
+        <nav className="tabs" aria-label="Main">{TABS.map(tab)}</nav>
+        <div className="top-end">
+          <button type="button" className="icon-btn" aria-label="Search stocks and funds" onClick={() => setSearching(true)}>
+            <IconSearch aria-hidden="true" />
           </button>
+          <button type="button" className="icon-btn" onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Use the light theme' : 'Use the dark theme'}>
+            {theme === 'dark' ? <IconSun aria-hidden="true" /> : <IconMoon aria-hidden="true" />}
+          </button>
+        </div>
+      </Glass>
 
-          <div>
-            <h1>{page.title}</h1>
-            <p className="bar-sub hide-sm">{page.blurb}</p>
-          </div>
+      <main id="main" tabIndex={-1} key={id} className={id === 'home' ? 'home' : 'page'}>
+        <Page nonce={nonce} params={params} onNavigate={go} onRefresh={() => setRefreshOpen(true)} />
+      </main>
 
-          <div className="bar-right">
-            {status && (
-              <span className={`tag ${status === 'open' ? 'tag--up' : 'tag--line'} hide-sm`}>
-                <span className={status === 'open' ? 'dot dot--live' : 'dot'} />
-                PSX {status}
-              </span>
-            )}
+      <footer className="foot">
+        <div className="foot-brand">
+          <Mark size={36} />
+          <p>
+            <span lang="ur" dir="rtl" className="urdu">نرخ</span>, nirkh: Urdu for the quoted price.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <button type="button" onClick={() => setRefreshOpen(true)}>Check for new prices</button>
+          <a href={REPO_URL} target="_blank" rel="noreferrer">Source on GitHub</a>
+          <a href="https://fintraxa.vercel.app" target="_blank" rel="noreferrer">Fintraxa</a>
+        </nav>
+        <p className="foot-legal">
+          Prices come from the Pakistan Stock Exchange and the Mutual Funds Association of Pakistan. Nirkh is independent
+          and is not affiliated with or endorsed by either. Logos belong to their owners and are shown to identify them.
+          Nothing here is investment advice.
+        </p>
+      </footer>
 
-            <button type="button" className="btn" onClick={reload} title="Re-read the published data">
-              <IconReload aria-hidden="true" />
-              <span className="hide-sm">Reload</span>
-            </button>
+      <Glass as="nav" className="dock" aria-label="Main">{TABS.map(tab)}</Glass>
 
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => setRefreshOpen(true)}
-              title="Scrape the sources again, now"
-            >
-              <IconRefresh aria-hidden="true" />
-              <span className="hide-sm">Refresh</span>
-            </button>
-          </div>
-        </header>
-
-        {/* The landing page carries its own full-bleed rhythm, so it opts out
-            of the padded grid the data screens share. */}
-        {page.bare ? (
-          <main key={route}>
-            <Page nonce={nonce} onNavigate={go} />
-          </main>
-        ) : (
-          <main className="page" key={route}>
-            <Page nonce={nonce} onNavigate={go} />
-          </main>
-        )}
-      </div>
-
-      <RefreshPanel
-        open={refreshOpen}
-        onClose={() => setRefreshOpen(false)}
-        counts={knownCounts()}
-        onDone={reload}
-      />
-    </div>
-  )
-}
-
-function NavItem({ id, active, onClick, meta }) {
-  const page = PAGES[id]
-  const Icon = page.icon
-  const count = page.count ? meta?.datasets?.[page.count] : null
-
-  return (
-    <button
-      type="button"
-      className={active ? 'nav-item is-active' : 'nav-item'}
-      aria-current={active ? 'page' : undefined}
-      onClick={() => onClick(id)}
-    >
-      <Icon aria-hidden="true" />
-      {page.label}
-      {count ? <span className="nav-count">{int(count)}</span> : null}
-    </button>
+      <Details params={params} />
+      {searching && <SearchBox onClose={() => setSearching(false)} />}
+      <RefreshPanel open={refreshOpen} onClose={() => setRefreshOpen(false)} counts={knownCounts()} onDone={reload} />
+    </>
   )
 }

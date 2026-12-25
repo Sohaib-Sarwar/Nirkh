@@ -28,7 +28,7 @@ import {
 const FAST = { findRun: 1, runPoll: 1, cdnPoll: 1 }
 
 const RUN_ID = 4242
-const RUN_URL = 'https://github.com/Sohaib-Sarwar/PSX-MUFAP-MicroService/actions/runs/4242'
+const RUN_URL = 'https://github.com/Sohaib-Sarwar/Nirkh/actions/runs/4242'
 
 /** A scripted GitHub + Pages endpoint set. */
 function stubServer({
@@ -108,7 +108,7 @@ describe('repository configuration', () => {
     // If this ever parses to empty strings every request 404s against
     // api.github.com/repos// and the panel fails with a confusing message.
     expect(REPO.owner).toBe('Sohaib-Sarwar')
-    expect(REPO.repo).toBe('PSX-MUFAP-MicroService')
+    expect(REPO.repo).toBe('Nirkh')
   })
 })
 

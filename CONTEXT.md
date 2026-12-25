@@ -4,7 +4,7 @@ Read this first, then start on the task. It is the map an engineer (or another m
 re-exploring the repo. **Keep it current:** every change to this repo adds a dated line to the
 [Change log](#change-log) and fixes any section it makes wrong, in the same commit.
 
-- GitHub `Sohaib-Sarwar/PSX-MUFAP-MicroService`, **default and working branch `unified-service`**
+- GitHub `Sohaib-Sarwar/Nirkh` (renamed from `PSX-MUFAP-MicroService` on 2026-12-26), **default and working branch `unified-service`**
   (cron only fires from the default branch). Other branches: `service-data` (published snapshots,
   force-pushed orphan commit), `pk-micro-service`, `mufap-service` (old).
 - Consumer: the Fintraxa app (`../fintraxa-app`, its own `CONTEXT.md`). Never commit credentials;
@@ -20,7 +20,7 @@ Scrapes PSX (equities, 18 indices, session board) from `dps.psx.com.pk` and MUFA
 GitHub Actions (scripts/scrape.py)  ──► snapshot JSON ──► branch service-data (orphan, force-with-lease)
         ▲                                   │
 Cloudflare Worker cron / POST /v1/refresh   └► scripts/build_static_api.py ──► ~1,463 files on GitHub Pages
-                                                https://sohaib-sarwar.github.io/PSX-MUFAP-MicroService/api/
+                                                https://sohaib-sarwar.github.io/Nirkh/api/
 Worker POST /v1/quotes ── live prices for ≤40 instruments (used by Fintraxa's refresh-prices)
 ```
 
@@ -40,7 +40,7 @@ Vercel: Upstash Redis + Vercel cron), but **production is the no-server Pages pa
 | `.github/scripts/` | `fetch_due.py` (is a fetch due? runs before installs), `publish-data.sh` (orphan commit + retry; each domain owns its file prefix), `watchdog.py` |
 | `.github/workflows/` | see Scheduling |
 | `deploy/cloudflare-worker/` | `worker.js` (crons, `/v1/refresh`, throttle, stuck-run cancel, catch-up), `quotes.js` (`/v1/quotes`, AMC registry `AMCS`), `worker.test.mjs`, `wrangler.toml` |
-| `frontend/` | React 19 + Vite 6 dashboard (Landing, Overview, Stocks, Indices, Funds, ApiDocs); `lib/client.js` reads the static API |
+| `frontend/` | **Nirkh**, the public website (was "PK Finance"): React 19 + Vite 6, light and dark, pages Landing, Overview, Stocks, Indices, Funds, ApiDocs; `lib/client.js` reads the static API. Design rules in `docs/FRONTEND-TODO.md` |
 | `static/` | built dashboard copy served by Docker |
 | `tests/` | `fixtures/` (verbatim HTML, incl. AMC pages), `unit/`, `regression/test_audit_findings.py` |
 | `docs/` | `ARCHITECTURE.md`, `DEPLOYMENT.md`, `MUFAP-ACCESS-REQUEST.md`, `FRONTEND-TODO.md` (schedule tables there are partly stale; YAML + `SCHEDULES` are authoritative) |
@@ -65,7 +65,7 @@ All parsers map columns **by header text** and raise `ColumnMapError` on a misma
   50 subrequests per invocation — that cap was why some stocks failed). Misses, `no_price` and stale pages are filled from ONE
   `/screener` fetch (all equities; `source: 'screener'`, as_of = newest page date or the PSX session date).
 
-## Published outputs (base `…/PSX-MUFAP-MicroService/api/`)
+## Published outputs (base `…/Nirkh/api/`)
 
 - Envelope: list `{count,total_filtered,total,offset,limit,freshness,data[]}`, single `{freshness,data}`.
   Freshness: `state, data_as_of, fetched_at, stale_at, computed_at, age_seconds, stale_after_seconds,
@@ -111,6 +111,10 @@ All parsers map columns **by header text** and raise `ColumnMapError` on a misma
   SNAPSHOT_STORE, SCHEDULER_ENABLED, SERVE_STATIC, ENVIRONMENT, CORS_ORIGINS`; tuning `PSX_*`, `MUFAP_*`,
   `MAX_ROW_DROP_RATIO`, `MUFAP_HTTP_CLIENT`, `MUFAP_IMPERSONATE(_CHAIN)`, `PSX_DETAIL_BUDGET`, `HTTP_*`, `SNAPSHOT_DIR`.
 - Frontend build: `VITE_BASE, VITE_SITE_URL, VITE_REPO_URL, VITE_API_BASE, VITE_DEV_API`.
+- Vercel project `nirkh`, root `frontend/`: `frontend/vercel.json` rewrites `/api/*` to the GitHub Pages API, so Pages stays the
+  only publisher of data. Not linked to Git on purpose: `service-data` pushes would each trigger a build. The root
+  `vercel.json` is the old FastAPI config and is unused by it.
+- `npm run dev` proxies `/api` to the published API when `public/api` is absent.
 
 ## Tests
 
@@ -150,6 +154,8 @@ All parsers map columns **by header text** and raise `ColumnMapError` on a misma
 
 Newest first. One line per change: date, commit, what and why.
 
+- 2026-12-26: repository renamed `Nirkh`. GitHub Pages does not redirect a renamed repo, so every reference moved to `/Nirkh/`, and consumers now read `https://nirkh.vercel.app/api`, which a rename cannot break. The worker keeps its name `pk-finance-cron`; it needs a redeploy to use the new repo name.
+- 2026-12-26: website redesigned and renamed Nirkh (branch `redesign`): market wall of real logos, light/dark, Liquid Glass bar and phone dock, stock/fund/index sheets, search, new filter menus, plain-language freshness, `frontend/vercel.json`. Published paths and fields unchanged.
 - 2026-11-22 — `/v1/quotes`: PSX pages bypass the Cache API (50-subrequest cap), 25 s timeout, retry pass, `/screener` fills misses/stale; NBP + Atlas AMC parsers (fixtures `amc_nbp_prices.html`, `amc_atlas_prices.html`); "Nov 21, 2026" dates; error text kept. Deployed (version 99f0ff89); 89 worker checks pass.
 
 - 2026-11-13 — CONTEXT.md created (handoff map for other models/accounts).

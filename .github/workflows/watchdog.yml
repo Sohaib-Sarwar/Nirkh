@@ -74,7 +74,7 @@ jobs:
       - name: Read the published freshness
         id: check
         env:
-          SITE_URL: https://sohaib-sarwar.github.io/PSX-MUFAP-MicroService
+          SITE_URL: https://sohaib-sarwar.github.io/Nirkh
         # The runner's preinstalled python, no setup-python and no pip: this
         # has to be able to run when everything else is broken.
         run: python3 .github/scripts/watchdog.py

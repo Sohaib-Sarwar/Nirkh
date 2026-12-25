@@ -1,123 +1,89 @@
+import { useRef } from 'react'
 import { Empty } from './ui'
-import {
-  IconCaretLeft,
-  IconCaretRight,
-} from '../lib/icons'
+import { IconCaretLeft, IconCaretRight, IconSortDown, IconSortUp } from '../lib/icons'
 
 /**
- * One sortable, paginated table for both domains.
+ * One sortable, paginated table for stocks and funds.
  *
- * Columns declare how to read and render themselves; the table owns sorting
- * affordances, sticky headers, the empty state and the footer. Stocks and funds
- * differ in their columns, not in how a table behaves, and having one
- * implementation is what keeps them behaving the same.
+ * Columns drop out by width (`hide`), so a phone gets the name, the price and
+ * the move with no sideways scrolling; everything dropped is one tap away in
+ * the row's detail sheet.
  */
-export default function DataTable({
-  columns,
-  rows,
-  rowKey,
-  sort,
-  onSort,
-  page,
-  empty,
-}) {
+export default function DataTable({ columns, rows, rowKey, onRow, rowLabel, sort, onSort, page, empty }) {
+  const top = useRef(null)
+
   if (!rows.length) {
-    return (
-      <Empty
-        title={empty?.title || 'No matching rows'}
-        hint={empty?.hint || 'Try a different search or filter.'}
-      />
-    )
+    return <Empty title={empty?.title || 'No matching rows'} hint={empty?.hint} action={empty?.action} />
   }
 
+  const turn = (move) => () => {
+    move()
+    top.current?.scrollIntoView({ block: 'start' })
+  }
+  const cls = (column) =>
+    [column.align === 'right' && 'right', column.hide && `hide-${column.hide}`, column.main && 'main-cell']
+      .filter(Boolean)
+      .join(' ')
+
   return (
-    <>
-      <div className="table-wrap">
-        <table className="data">
-          <thead>
-            <tr>
-              {columns.map((column) => {
-                const sortable = column.sortable !== false
-                const active = sort?.key === column.key
-                const classes = [
-                  column.align === 'right' ? 'right' : '',
-                  sortable ? 'sortable' : '',
-                  column.hide ? `hide-${column.hide}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')
-
-                return (
-                  <th
-                    key={column.key}
-                    className={classes}
-                    scope="col"
-                    aria-sort={active ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
-                    onClick={sortable ? () => onSort(column.key) : undefined}
-                    title={sortable ? `Sort by ${column.header}` : undefined}
-                  >
+    <div ref={top} className="table-anchor">
+      <table className="data">
+        <thead>
+          <tr>
+            {columns.map((column) => {
+              const active = sort?.key === column.key
+              return (
+                <th
+                  key={column.key}
+                  className={cls(column)}
+                  scope="col"
+                  aria-sort={active ? (sort.ascending ? 'ascending' : 'descending') : undefined}
+                >
+                  <button type="button" onClick={() => onSort(column.key)}>
                     {column.header}
-                    <span className="mark" aria-hidden="true">
-                      {active ? (sort.ascending ? '▲' : '▼') : ''}
-                    </span>
-                  </th>
-                )
-              })}
+                    {active && (sort.ascending ? <IconSortUp aria-hidden="true" /> : <IconSortDown aria-hidden="true" />)}
+                  </button>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={rowKey(row, index)} onClick={() => onRow(row)}>
+              {columns.map((column) => (
+                <td key={column.key} className={cls(column)}>
+                  {column.main ? (
+                    // The whole row takes a click; this button is what a
+                    // keyboard and a screen reader get.
+                    <button type="button" className="row-open" aria-label={rowLabel(row)}>
+                      {column.render(row)}
+                    </button>
+                  ) : (
+                    column.render(row)
+                  )}
+                </td>
+              ))}
             </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, index) => (
-              <tr key={rowKey(row, index)}>
-                {columns.map((column) => (
-                  <td
-                    key={column.key}
-                    className={[
-                      column.align === 'right' ? 'right' : '',
-                      column.hide ? `hide-${column.hide}` : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
-                    {column.render(row, index)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
 
-      {page && (
-        <div className="table-foot">
-          <span>
-            Showing <b className="num">{page.from.toLocaleString()}</b>–
-            <b className="num">{page.to.toLocaleString()}</b> of{' '}
-            <b className="num">{page.total.toLocaleString()}</b>
+      {page && page.pages > 1 && (
+        <nav className="pager" aria-label="Table pages">
+          <span className="num">
+            {page.from.toLocaleString()} to {page.to.toLocaleString()} of {page.total.toLocaleString()}
           </span>
-          <span className="spacer" />
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={page.previous}
-            disabled={page.page === 0 || page.pages === 1}
-          >
+          <button type="button" className="btn" onClick={turn(page.previous)} disabled={page.page === 0}>
             <IconCaretLeft aria-hidden="true" />
             Previous
           </button>
-          <span className="num">
-            {page.page + 1} / {page.pages}
-          </span>
-          <button
-            type="button"
-            className="btn btn--sm"
-            onClick={page.next}
-            disabled={page.page >= page.pages - 1}
-          >
+          <button type="button" className="btn" onClick={turn(page.next)} disabled={page.page >= page.pages - 1}>
             Next
             <IconCaretRight aria-hidden="true" />
           </button>
-        </div>
+        </nav>
       )}
-    </>
+    </div>
   )
 }

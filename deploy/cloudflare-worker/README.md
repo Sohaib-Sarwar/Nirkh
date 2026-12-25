@@ -139,7 +139,7 @@ Any scheduler that can POST will do — [cron-job.org](https://cron-job.org) is
 free and needs no code:
 
 ```
-URL     https://api.github.com/repos/Sohaib-Sarwar/PSX-MUFAP-MicroService/dispatches
+URL     https://api.github.com/repos/Sohaib-Sarwar/Nirkh/dispatches
 Method  POST
 Headers Accept: application/vnd.github+json
         Authorization: Bearer <token>

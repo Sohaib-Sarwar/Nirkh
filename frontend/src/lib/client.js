@@ -26,7 +26,7 @@ const STATIC_BASE = `${trim(import.meta.env.BASE_URL) || ''}/api`
 export const API_BASE = LIVE_BASE || STATIC_BASE
 
 export const REPO_URL =
-  import.meta.env.VITE_REPO_URL || 'https://github.com/Sohaib-Sarwar/PSX-MUFAP-MicroService'
+  import.meta.env.VITE_REPO_URL || 'https://github.com/Sohaib-Sarwar/Nirkh'
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -113,6 +113,16 @@ export function load(name, { fresh = false } = {}) {
 
   inflight.set(name, promise)
   return promise
+}
+
+/** One published file by its path under the API root. Cached like the rest. */
+export function loadPath(path) {
+  const key = `path:${path}`
+  if (cache.has(key)) return Promise.resolve(cache.get(key))
+  return request(`${STATIC_BASE}/${path}`).then((body) => {
+    cache.set(key, body)
+    return body
+  })
 }
 
 export function loadAll(names, options) {

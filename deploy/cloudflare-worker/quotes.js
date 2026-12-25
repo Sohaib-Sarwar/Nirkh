@@ -25,7 +25,7 @@
  * fund manager's own page. Only a PSX page that timed out or failed with a 5xx is asked once more.
  */
 
-const UA = 'Mozilla/5.0 (compatible; PK-Finance-Service/6.0; +https://github.com/Sohaib-Sarwar/PSX-MUFAP-MicroService)'
+const UA = 'Mozilla/5.0 (compatible; PK-Finance-Service/6.0; +https://github.com/Sohaib-Sarwar/Nirkh)'
 const PSX = 'https://dps.psx.com.pk'
 const MUFAP = 'https://www.mufap.com.pk/Industry/IndustryStatDaily'
 const TTL = { psx: 60, mufap: 600, amc: 600 }
