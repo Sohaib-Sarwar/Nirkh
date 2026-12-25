@@ -47,8 +47,8 @@
 ## In one minute
 
 **The problem.** Pakistan's prices are public but hard to use. Shares are on the PSX data portal, fund prices are on
-MUFAP's website, and neither offers a free, documented API for a developer to build on. Comparing a share with a
-fund, or simply seeing the whole market on a phone, means moving between pages made for a desktop.
+MUFAP's website, and each has its own layout and names. Comparing a share with a fund, seeing the whole market on a
+phone, or building an app on both means moving between pages made for a desktop.
 
 **What Nirkh does.** It collects both sources on a schedule, checks every row, and publishes one clean dataset twice:
 as a website for people and as JSON for apps.
