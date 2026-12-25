@@ -154,6 +154,7 @@ All parsers map columns **by header text** and raise `ColumnMapError` on a misma
 
 Newest first. One line per change: date, commit, what and why.
 
+- 2026-12-26: scrollbars hidden everywhere on the site (one global rule in `app.css`); scrolling itself is unchanged.
 - 2026-12-26: repository renamed `Nirkh`. GitHub Pages does not redirect a renamed repo, so every reference moved to `/Nirkh/`, and consumers now read `https://nirkh.vercel.app/api`, which a rename cannot break. The worker keeps its name `pk-finance-cron`; it needs a redeploy to use the new repo name.
 - 2026-12-26: website redesigned and renamed Nirkh (branch `redesign`): market wall of real logos, light/dark, Liquid Glass bar and phone dock, stock/fund/index sheets, search, new filter menus, plain-language freshness, `frontend/vercel.json`. Published paths and fields unchanged.
 - 2026-11-22 — `/v1/quotes`: PSX pages bypass the Cache API (50-subrequest cap), 25 s timeout, retry pass, `/screener` fills misses/stale; NBP + Atlas AMC parsers (fixtures `amc_nbp_prices.html`, `amc_atlas_prices.html`); "Nov 21, 2026" dates; error text kept. Deployed (version 99f0ff89); 89 worker checks pass.
