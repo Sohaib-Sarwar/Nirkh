@@ -2,7 +2,7 @@
  "service": "Nirkh",
  "description": "Pakistan Stock Exchange and MUFAP mutual fund data, refreshed on a schedule by GitHub Actions and served as static JSON from GitHub Pages.",
  "version": "6.0.0",
- "base_url": "",
+ "base_url": "https://nirkh.vercel.app/api",
  "published_at": "2026-09-27T05:41:19+05:00",
  "transport": "Static JSON over HTTPS. GET only, no authentication, CORS open to every origin. Nothing is rate limited.",
  "schedules": {
