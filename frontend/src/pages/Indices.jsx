@@ -21,7 +21,7 @@ export default function Indices({ nonce }) {
 
   return (
     <>
-      <PageHead title="Indices">
+      <PageHead title="Indices" source="psx">
         <Freshness freshness={body.freshness} />
       </PageHead>
       <p className="page-line">Choose an index to see the companies in it.</p>

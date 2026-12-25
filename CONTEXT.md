@@ -154,6 +154,7 @@ All parsers map columns **by header text** and raise `ColumnMapError` on a misma
 
 Newest first. One line per change: date, commit, what and why.
 
+- 2026-12-26: page headings carry the source logo (PSX; MUFAP on Funds). Freshness is now two facts, "Updated" (`fetched_at`) and "Next" (`nextSlot()` rolls a missed run on to the next scheduled one, mirroring the worker timetable; change both together). Phone: slimmer dock, no hero buttons, "See all" links.
 - 2026-12-26: scrollbars hidden everywhere on the site (one global rule in `app.css`); scrolling itself is unchanged.
 - 2026-12-26: repository renamed `Nirkh`. GitHub Pages does not redirect a renamed repo, so every reference moved to `/Nirkh/`, and consumers now read `https://nirkh.vercel.app/api`, which a rename cannot break. The worker keeps its name `pk-finance-cron`; it needs a redeploy to use the new repo name.
 - 2026-12-26: website redesigned and renamed Nirkh (branch `redesign`): market wall of real logos, light/dark, Liquid Glass bar and phone dock, stock/fund/index sheets, search, new filter menus, plain-language freshness, `frontend/vercel.json`. Published paths and fields unchanged.

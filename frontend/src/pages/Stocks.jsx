@@ -98,7 +98,7 @@ export default function Stocks({ nonce, params = {} }) {
 
   return (
     <>
-      <PageHead title="Stocks">
+      <PageHead title="Stocks" source="psx">
         <Freshness freshness={state.bodies[0].freshness} />
       </PageHead>
       <p className="page-line">

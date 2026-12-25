@@ -35,7 +35,7 @@ export default function Landing({ nonce, onNavigate }) {
               Closing prices for {rows.length ? `${int(rows.length)} PSX listings` : 'every PSX listing'} and daily prices for{' '}
               {funds ? int(funds.data.length) : 'all'} mutual funds. Free to browse, and open to build on.
             </p>
-            <div className="actions">
+            <div className="actions hide-sm">
               <button type="button" className="btn btn--solid btn--lg" onClick={() => onNavigate('overview')}>
                 Explore the market
               </button>

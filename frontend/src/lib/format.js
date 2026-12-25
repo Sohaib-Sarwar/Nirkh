@@ -134,39 +134,41 @@ export function ago(seconds) {
   return `${Math.round(seconds / 86400)}d ago`
 }
 
+const PKT = 5 * 3600 * 1000
+
+/** "Fri 25 Dec, 9:51 pm", or "Today, 6 pm" / "Tomorrow, 6 pm", in Pakistan time. */
+export function shortMoment(value, now = Date.now()) {
+  const at = value ? new Date(value).getTime() : NaN
+  if (Number.isNaN(at)) return DASH
+  // Shifted to Pakistan's clock, so the UTC getters below read local time there.
+  const local = new Date(at + PKT)
+  const dayOf = (ms) => Math.floor((ms + PKT) / 86400000)
+  const gap = dayOf(at) - dayOf(now)
+  const date = local.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
+  const label = gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : date
+  const hour = local.getUTCHours()
+  const minute = local.getUTCMinutes()
+  return `${label}, ${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, '0')}` : ''} ${hour < 12 ? 'am' : 'pm'}`
+}
+
 /**
- * When the next run is due, named rather than counted.
- *
- * "in 2d" was the old answer and it was both vague and, rounding 38 hours up,
- * arguably wrong. The exact moment is known — it comes from the schedule — so
- * the honest thing is to say it: "Monday at 5 pm". Inside a day a countdown still
- * reads better, so that is kept for the near cases only.
+ * The next scheduled check. The feed names the first one after its last success;
+ * once that has passed, the timetable carries on: funds hourly from 6 pm to
+ * midnight every day, stocks at 5 pm Monday to Friday.
  */
-export function until(iso) {
-  if (!iso) return DASH
-  const target = new Date(iso)
-  if (Number.isNaN(target.getTime())) return DASH
-
-  const delta = (target.getTime() - Date.now()) / 1000
-  if (delta <= 0) return 'due now'
-
-  if (delta < 3600) return `in ${Math.max(1, Math.round(delta / 60))}m`
-  if (delta < 8 * 3600) {
-    const hours = Math.floor(delta / 3600)
-    const minutes = Math.round((delta % 3600) / 60)
-    return minutes ? `in ${hours}h ${minutes}m` : `in ${hours}h`
+export function nextSlot(iso, kind = 'stock', now = Date.now()) {
+  const given = iso ? new Date(iso).getTime() : NaN
+  if (Number.isNaN(given)) return null
+  if (given > now) return new Date(given).toISOString()
+  const slot = new Date(Math.floor((now + PKT) / 3600000) * 3600000)
+  for (;;) {
+    slot.setUTCHours(slot.getUTCHours() + 1)
+    const hour = slot.getUTCHours()
+    const weekday = slot.getUTCDay()
+    if (kind === 'fund' ? hour === 0 || hour >= 18 : hour === 17 && weekday > 0 && weekday < 6) {
+      return new Date(slot.getTime() - PKT).toISOString()
+    }
   }
-
-  const time = target
-    .toLocaleString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Karachi' })
-    .replace(':00', '')
-    .replace(/\s?([AP])M/, (_, half) => ` ${half.toLowerCase()}m`)
-  const sameDay =
-    target.toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' }) ===
-    new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Karachi' })
-  if (sameDay) return `at ${time}`
-  const weekday = target.toLocaleString('en-GB', { weekday: 'long', timeZone: 'Asia/Karachi' })
-  return `${weekday} at ${time}`
 }
 
 /** Title-case a SHOUTED sector name without mangling short words. */

@@ -115,10 +115,19 @@ export function Code({ code, copy = true }) {
 
 /* ── page furniture ────────────────────────────────────────────────────── */
 
-export function PageHead({ title, children }) {
+const SOURCES = {
+  psx: { src: 'logos/psx.webp', width: 320, height: 287, alt: 'Pakistan Stock Exchange' },
+  mufap: { src: 'mufap.png', width: 647, height: 534, alt: 'Mutual Funds Association of Pakistan' },
+}
+
+export function PageHead({ title, source, children }) {
+  const { src, ...logo } = SOURCES[source] || {}
   return (
     <header className="page-head">
-      <h1>{title}</h1>
+      <div className="page-title">
+        {src && <img src={`${import.meta.env.BASE_URL}${src}`} {...logo} />}
+        <h1>{title}</h1>
+      </div>
       {children}
     </header>
   )

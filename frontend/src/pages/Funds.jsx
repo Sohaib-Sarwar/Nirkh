@@ -110,7 +110,7 @@ export default function Funds({ nonce, params = {} }) {
 
   return (
     <>
-      <PageHead title="Mutual funds">
+      <PageHead title="Mutual funds" source="mufap">
         <Freshness freshness={body.freshness} kind="fund" />
       </PageHead>
 

@@ -41,7 +41,7 @@ export default function Overview({ nonce, onNavigate }) {
 
   return (
     <>
-      <PageHead title="Market">
+      <PageHead title="Market" source="psx">
         <Freshness freshness={fresh} />
       </PageHead>
 
@@ -82,11 +82,11 @@ export default function Overview({ nonce, onNavigate }) {
 
       <div className="two">
         <Section title="Rose most" sub="Among the 120 largest companies"
-          end={<button type="button" className="btn" onClick={() => onNavigate('stocks', { view: 'gainers' })}>All that rose</button>}>
+          end={<button type="button" className="link" onClick={() => onNavigate('stocks', { view: 'gainers' })}>See all</button>}>
           <QuoteList rows={rose} />
         </Section>
         <Section title="Fell most" sub="Among the 120 largest companies"
-          end={<button type="button" className="btn" onClick={() => onNavigate('stocks', { view: 'losers' })}>All that fell</button>}>
+          end={<button type="button" className="link" onClick={() => onNavigate('stocks', { view: 'losers' })}>See all</button>}>
           <QuoteList rows={fell} />
         </Section>
       </div>
