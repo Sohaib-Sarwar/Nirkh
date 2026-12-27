@@ -344,7 +344,42 @@ def parse_company(html: str, symbol: str) -> dict[str, Any]:
             value = parse_number(found.group(1))
             detail[field] = int(value) if field == "volume" and value is not None else value
 
+    stamp = soup.find(class_="quote__date")
+    found = re.search(r"([A-Z][a-z]{2} \d{1,2}, \d{4})(?:\s+(\d{1,2}:\d{2} [AP]M))?",
+                      stamp.get_text(" ", strip=True) if stamp else "")
+    if found:
+        detail["quoted_at"] = _session_timestamp(found.group(1), found.group(2))
+
     return detail
+
+
+def resolve_session_at(
+    panel_at: str | None,
+    details: dict[str, dict[str, Any]],
+    *,
+    totals: tuple[Any, ...] = (),
+    previous_totals: tuple[Any, ...] = (),
+    previous_at: str | None = None,
+) -> str | None:
+    """The day the prices were traded, which is not always the day PSX prints.
+
+    /trading-panel stamps today's date even when the market never opened: on
+    25 December 2026, a public holiday, it showed the 24 December session under
+    the new date, and this service published it as a second trading day. Each
+    company page says when its own quote was struck, so the newest of those is
+    the session. That needs no holiday calendar, and so none to keep current.
+
+    When no company page could be read, totals identical to the last session's
+    mean the same session: 480,000 trades do not repeat to the rupee.
+    """
+    quoted = max((d["quoted_at"] for d in details.values() if d.get("quoted_at")),
+                 default=None)
+    if quoted:
+        # Same day: keep the panel's stamp, which is the later, closing one.
+        return panel_at if panel_at and panel_at[:10] == quoted[:10] else quoted
+    if previous_at and any(totals) and totals == previous_totals:
+        return previous_at
+    return panel_at
 
 
 def merge_universe(

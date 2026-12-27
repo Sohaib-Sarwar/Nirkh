@@ -154,6 +154,7 @@ All parsers map columns **by header text** and raise `ColumnMapError` on a misma
 
 Newest first. One line per change: date, commit, what and why.
 
+- 2026-12-27: the session date is now the day PSX's prices were traded. `/trading-panel` prints today's date even on a public holiday, so 9 Nov and 25 Dec 2026 were published as trading days with the previous day's prices. `parse_company` reads each page's "As of" stamp (`quoted_at`) and `resolve_session_at` takes the newest; with no pages, totals identical to the last session keep its date. No holiday calendar to maintain.
 - 2026-12-26: README rewritten for readers (Fintraxa style, images in `docs/media/`); the old manual is `docs/REFERENCE.md`. The API index and server titles say "Nirkh", and `base_url` is `https://nirkh.vercel.app/api` for this repo (`_pages.yml`; forks keep their own Pages address).
 - 2026-12-26: page headings carry the source logo (PSX; MUFAP on Funds). Freshness is now two facts, "Updated" (`fetched_at`) and "Next" (`nextSlot()` rolls a missed run on to the next scheduled one, mirroring the worker timetable; change both together). Phone: slimmer dock, no hero buttons, "See all" links.
 - 2026-12-26: scrollbars hidden everywhere on the site (one global rule in `app.css`); scrolling itself is unchanged.

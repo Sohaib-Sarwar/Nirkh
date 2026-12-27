@@ -155,6 +155,38 @@ def test_company_quote_fields(company_html):
     assert quote["volume"] == 1_961_861
 
 
+def test_company_quote_carries_the_day_it_was_struck(company_html):
+    quote = parsers.parse_company(company_html, "OGDC")
+    assert quote["quoted_at"] == "2026-09-24T15:49:00+05:00"
+
+
+# ── session date ──────────────────────────────────────────────────────────────
+
+HOLIDAY = "2026-12-25T18:27:00+05:00"
+TRADED = "2026-12-24T15:49:00+05:00"
+
+
+def test_a_public_holiday_keeps_the_last_trading_day():
+    """25 Dec 2026: the panel moved to the holiday, every quote stayed on the 24th."""
+    details = {"OGDC": {"quoted_at": TRADED},
+               "THIN": {"quoted_at": "2026-12-22T15:49:00+05:00"}, "NONE": {}}
+    assert parsers.resolve_session_at(HOLIDAY, details) == TRADED
+
+
+def test_a_trading_day_keeps_the_closing_stamp():
+    panel = "2026-12-24T18:27:00+05:00"
+    assert parsers.resolve_session_at(panel, {"OGDC": {"quoted_at": TRADED}}) == panel
+
+
+def test_without_quotes_identical_totals_mean_the_same_session():
+    same = {"totals": (484_489, 1_286_448_248, 4.9e10), "previous_at": TRADED}
+    resolve = parsers.resolve_session_at
+    assert resolve(HOLIDAY, {}, previous_totals=same["totals"], **same) == TRADED
+    assert resolve(HOLIDAY, {}, previous_totals=(1, 2, 3.0), **same) == HOLIDAY
+    assert resolve(HOLIDAY, {}, totals=(None,) * 3, previous_totals=(None,) * 3,
+                   previous_at=TRADED) == HOLIDAY
+
+
 def test_company_low_is_not_above_high(company_html):
     quote = parsers.parse_company(company_html, "OGDC")
     assert quote["low"] <= quote["high"]

@@ -189,6 +189,13 @@ async def _do_refresh_stocks() -> Snapshot:
         del panel_html
 
         details = await _fetch_details(_detail_targets(universe, s.psx_detail_budget))
+        last = await store.get(DATASET_SESSION)
+        session["session_at"] = parsers.resolve_session_at(
+            session.get("session_at"), details,
+            totals=_session_totals(session),
+            previous_totals=_session_totals((last.meta or {}) if last else {}),
+            previous_at=last.data_as_of if last else None,
+        )
         inherited = {r["symbol"]: r for r in ((previous.rows if previous else []) or [])
                      if r.get("symbol")}
         rows = parsers.merge_universe(universe, inherited, details)
@@ -240,6 +247,10 @@ async def _do_refresh_stocks() -> Snapshot:
                        "market": session.get("market_status"),
                        "session_at": session.get("session_at")})
     return snapshot
+
+
+def _session_totals(session: dict[str, Any]) -> tuple[Any, ...]:
+    return tuple(session.get(k) for k in ("total_trades", "total_volume", "total_traded_value"))
 
 
 async def _publish_session(session: dict[str, Any], fetched_at: str) -> None:
