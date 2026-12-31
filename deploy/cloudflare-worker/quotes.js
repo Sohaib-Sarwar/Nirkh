@@ -199,6 +199,9 @@ export const AMCS = {
     id: 'ubl',
     url: 'https://www.ublfunds.com.pk/resources-tools/fund-performance-tools/latest-fund-prices/',
     cols: { date: (h) => h === 'applicable on', redemption: (h) => h.startsWith('redemption price'), offer: (h) => h.startsWith('offer price') },
+    // Since 2026-12-28 the site often refuses us; without a cache-busting URL Cloudflare then handed back an old saved
+    // copy as if it were today's page. Fresh = today's page or an honest "unavailable".
+    fresh: true,
   },
   'Al Meezan Investment Management Limited': {
     id: 'meezan',
@@ -285,7 +288,7 @@ export async function amcQuotes(funds) {
   await Promise.all([...byAmc].map(async ([amc, names]) => {
     const def = AMCS[amc]
     try {
-      const opts = { valid: def.marker ? (b) => b.includes(def.marker) : null }
+      const opts = { valid: def.marker ? (b) => b.includes(def.marker) : null, fresh: !!def.fresh }
       let r = await cachedText(def.url, TTL.amc, def.timeoutMs ?? 20000, opts)
       if (r.invalid) r = await cachedText(def.url, TTL.amc, def.timeoutMs ?? 20000, { ...opts, fresh: true })
       if (r.invalid) {
